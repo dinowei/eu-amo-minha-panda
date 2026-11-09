@@ -1,174 +1,467 @@
 <!DOCTYPE html>
-<html lang="pt-br">
+<html lang="pt-BR">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Minha Pandinha de Jesus 🐼</title>
-  <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/main.css">
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#0a0b0a" />
+<meta name="description" content="Projeto ATLAS — diário de evolução física: força, resistência, outdoor e mobilidade." />
+<title>Projeto ATLAS — Diário de Evolução</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@200;300;400;500;600&display=swap" rel="stylesheet" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%230f110f'/%3E%3Cpath d='M18 46 32 16l14 30' fill='none' stroke='%232bd46a' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='38' r='4' fill='%23fff'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="css/atlas.css" />
 </head>
 <body>
 
-  <div id="cursor"></div>
+<!-- ===== ícones ===== -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M5 19 12 4l7 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14.5" r="2" fill="currentColor"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M5 8h14M5 12h10M5 16h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m20 20-4.2-4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M4 10h16M9 3.5v4M15 3.5v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9.5 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4" fill="currentColor"/><circle cx="16.5" cy="9.5" r="2.7" fill="currentColor"/><ellipse cx="9" cy="17.5" rx="5.5" ry="3.6" fill="currentColor"/><ellipse cx="17" cy="17.3" rx="3.8" ry="3" fill="currentColor"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M4 12.5V5a1 1 0 0 1 1-1h7.5l7.5 7.5-8.5 8.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="8.5" cy="8.5" r="1.4" fill="currentColor"/></symbol>
+    <symbol id="i-plan" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m15.5 8.5-2 5-5 2 2-5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="m5 15 4.5-5 3.5 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 4.5V9H9M12 8v4.5l3 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3.5v2.2M12 18.3v2.2M20.5 12h-2.2M5.7 12H3.5M18 6l-1.6 1.6M7.6 16.4 6 18M18 18l-1.6-1.6M7.6 7.6 6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15.5v-11m0 0L7.5 9M12 4.5 16.5 9M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M16 5.5A1.5 1.5 0 0 0 14.5 4H6a2 2 0 0 0-2 2v8.5A1.5 1.5 0 0 0 5.5 16" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+    <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4.5h8v5a4 4 0 0 1-8 0zM8 6.5H5a3 3 0 0 0 3 4M16 6.5h3a3 3 0 0 1-3 4M12 13.5v3.5M8.5 20h7M9.5 17h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7.5 18.5a4 4 0 0 1-.4-8 5.5 5.5 0 0 1 10.6 1.4 3.3 3.3 0 0 1-.7 6.6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+    <!-- sessões -->
+    <symbol id="k-forca" viewBox="0 0 24 24"><path d="M3 12h18M6.5 7.5v9M17.5 7.5v9M4 9.5v5M20 9.5v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="k-rua" viewBox="0 0 24 24"><circle cx="14.5" cy="4.8" r="2" fill="currentColor"/><path d="m8 21 3-6 3 2.5V22M6.5 11.5l3-3.5h4l2.5 3.5 3 1M11 8.5 9.5 14l-4 1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="k-mob" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2" fill="currentColor"/><path d="M5 10.5c2.3.9 4.6 1.3 7 1.3s4.7-.4 7-1.3M12 12v4l-4 4.5M12 16l4 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="k-trilha" viewBox="0 0 24 24"><path d="m3 19.5 6-10 3.5 5.5 2.5-3.5 6 8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="16.5" cy="6" r="2" fill="currentColor"/></symbol>
+    <symbol id="k-rest" viewBox="0 0 24 24"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
 
-  <div id="lightbox">
-    <button id="lb-close">✕</button>
-    <button id="lb-prev">❮</button>
-    <img id="lb-img" src="" alt="">
-    <button id="lb-next">❯</button>
+<div class="bg-glow" aria-hidden="true"></div>
+
+<!-- ===== topo ===== -->
+<header class="topbar">
+  <div class="tb-left">
+    <a class="icon-btn logo" href="#" data-goto="plano" aria-label="Projeto ATLAS — início"><svg><use href="#i-logo"/></svg></a>
+    <button class="icon-btn" id="menuBtn" type="button" aria-label="Atalhos"><svg><use href="#i-menu"/></svg></button>
+    <button class="icon-btn" id="searchBtn" type="button" aria-label="Buscar no histórico"><svg><use href="#i-search"/></svg></button>
+    <div class="brand"><span class="eyebrow">Projeto ATLAS</span><strong>Diário de evolução</strong></div>
   </div>
+  <div class="tb-center">
+    <div class="date-pill"><svg><use href="#i-cal"/></svg><span id="hdrDate">Hoje</span></div>
+    <button class="today-pill" id="hdrToday" type="button" data-goto="plano">
+      <span class="tp-dot"></span>
+      <span class="tp-k" id="hdrKind">Hoje</span>
+      <span class="tp-line"><i id="hdrLine"></i></span>
+      <span class="tp-t" id="hdrTitle">Comece o programa</span>
+      <span class="tp-d" id="hdrDur"></span>
+    </button>
+  </div>
+  <div class="tb-right">
+    <div class="pill" id="syncPill">● Salvo neste aparelho</div>
+    <button class="icon-btn" type="button" data-goto="dados" aria-label="Dados e backup"><svg><use href="#i-download"/></svg></button>
+  </div>
+</header>
 
-  <nav id="navbar">
-    <span class="nav-logo">🐼 Pandinha</span>
-    <div class="nav-links">
-      <a href="index.html" class="active">Início</a>
-      <a href="chat.html">💬 Chat</a>
-      <button id="btnLogout" class="btn-logout">Sair</button>
-    </div>
-    <span id="navUser" class="nav-user"></span>
-  </nav>
+<nav class="tabs" role="tablist" aria-label="Seções">
+  <button class="tab" role="tab" data-tab="plano" aria-selected="true"><svg><use href="#i-plan"/></svg><span>Plano</span></button>
+  <button class="tab" role="tab" data-tab="painel" aria-selected="false"><svg><use href="#i-chart"/></svg><span>Painel</span></button>
+  <button class="tab tab-add" role="tab" data-tab="registrar" aria-selected="false"><svg><use href="#i-plus"/></svg><span>Registrar</span></button>
+  <button class="tab" role="tab" data-tab="historico" aria-selected="false"><svg><use href="#i-history"/></svg><span>Histórico</span></button>
+  <button class="tab" role="tab" data-tab="dados" aria-selected="false"><svg><use href="#i-gear"/></svg><span>Dados</span></button>
+  <i class="tab-ind" aria-hidden="true"></i>
+</nav>
 
-  <section id="hero">
-    <canvas id="particles"></canvas>
-    <div class="hero-content">
-      <p class="hero-sub">só pra nós dois 💚</p>
-      <h1 id="centerText">Eu amo a minha <span class="destaque-texto">Panda</span> 🐼</h1>
+<main class="wrap">
 
-      <div class="contador">
-        <div class="contador-item">
-          <span id="cont-dias" class="cont-num">0</span>
-          <span class="cont-label">dias</span>
+  <!-- ================= PLANO ================= -->
+  <section class="view on" id="v-plano">
+
+    <!-- início do programa -->
+    <section class="stage hidden" id="planStart">
+      <div class="start-grid">
+        <div>
+          <div class="eyebrow">Programa ATLAS · preparação física integral</div>
+          <h1 class="display">Treino de elite,<br><span class="g">na sua realidade.</span></h1>
+          <p class="lead">Inspirado em Rangers, SAS e CIGS. Academia completa (força), rua (caminhada → corrida), parque com trilha (resistência funcional, mochila e navegação) e mobilidade. 5 dias por semana, partindo de quem caminha sem regularidade. Sem piscina por enquanto: o <b>remo ergômetro</b> cobre o cardio de corpo inteiro que a natação daria.</p>
+          <div class="start-form">
+            <div class="field"><label for="startDate">Início do programa (de preferência uma segunda)</label><input id="startDate" type="date" /></div>
+            <button class="btn primary lg" id="startBtn" type="button">Começar o programa <svg><use href="#i-arrow"/></svg></button>
+          </div>
         </div>
-        <div class="contador-sep">💚</div>
-        <div class="contador-item">
-          <span id="cont-horas" class="cont-num">0</span>
-          <span class="cont-label">horas</span>
-        </div>
-        <div class="contador-sep">💚</div>
-        <div class="contador-item">
-          <span id="cont-min" class="cont-num">0</span>
-          <span class="cont-label">minutos</span>
-        </div>
+        <ul class="week-preview">
+          <li><span class="wk-d">Seg</span><svg><use href="#k-forca"/></svg><b>Força A</b><em>academia</em></li>
+          <li><span class="wk-d">Ter</span><svg><use href="#k-rua"/></svg><b>Rua</b><em>caminhada → trote</em></li>
+          <li><span class="wk-d">Qua</span><svg><use href="#k-forca"/></svg><b>Força B</b><em>academia + remo/circuito</em></li>
+          <li><span class="wk-d">Qui</span><svg><use href="#k-rua"/></svg><b>Rua</b><em>2ª sessão aeróbica</em></li>
+          <li><span class="wk-d">Sex</span><svg><use href="#k-mob"/></svg><b>Mobilidade</b><em>15 min, opcional</em></li>
+          <li class="g"><span class="wk-d">Sáb</span><svg><use href="#k-trilha"/></svg><b>Trilha</b><em>parque, depois mochila</em></li>
+          <li><span class="wk-d">Dom</span><svg><use href="#k-rest"/></svg><b>Descanso</b><em>recuperação</em></li>
+        </ul>
       </div>
-      <p class="contador-label">juntos e apaixonados 💚</p>
+    </section>
 
-      <div id="pandaContainer">
-        <div class="panda-glow"></div>
-        <button id="pandaPlay" aria-label="Play/Pause">
-          <span id="playIcon">▶</span>
-        </button>
-        <p class="panda-hint">clique para tocar 🎵</p>
+    <div id="planMain" class="hidden">
+      <!-- palco 3D da semana -->
+      <section class="stage">
+        <div class="stage-head">
+          <div>
+            <div class="eyebrow" id="pPhaseTag">Fase 1</div>
+            <h2 class="stage-title" id="pWeekTitle">Semana 1</h2>
+            <p class="hint" id="pPhaseGoal"></p>
+          </div>
+          <div class="seg-nav">
+            <button class="icon-btn sm" id="wkPrev" type="button" aria-label="Semana anterior"><svg><use href="#i-left"/></svg></button>
+            <button class="chip-btn" id="wkToday" type="button">Hoje</button>
+            <button class="icon-btn sm" id="wkNext" type="button" aria-label="Próxima semana"><svg><use href="#i-right"/></svg></button>
+          </div>
+        </div>
+
+        <div class="deck-wrap">
+          <article class="float-card" id="weekFloat">
+            <div class="fc-top"><span class="fc-title" id="wfTitle">Semana</span><svg class="fc-arrow"><use href="#i-arrow"/></svg></div>
+            <div class="fc-sub" id="wfSub">—</div>
+            <div class="fc-big"><span id="wfPct">0</span><small>%</small></div>
+            <div class="fc-cap" id="wfCap">do ciclo base</div>
+            <span class="fc-blob"></span><span class="fc-knob"></span>
+          </article>
+          <div class="deck" id="weekStrip" role="listbox" aria-label="Dias da semana"></div>
+          <svg class="deck-arc" viewBox="0 0 220 120" aria-hidden="true"><path d="M10 115a100 100 0 0 1 200 0" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="1.2"/><g class="arc-knob" id="weekKnob"><circle r="9" fill="#0d0f0d" stroke="#2bd46a" stroke-width="1.5"/><path d="M-3.5-2.5-6 0l2.5 2.5M3.5-2.5 6 0l-2.5 2.5" fill="none" stroke="#2bd46a" stroke-width="1.3" stroke-linecap="round"/></g></svg>
+        </div>
+
+        <div class="progress-line">
+          <div class="bar"><i id="pProgBar" style="width:0%"></i></div>
+          <div class="goalline"><span id="pProgTxt"></span><span id="pAdh"></span></div>
+        </div>
+      </section>
+
+      <div class="plan-grid">
+        <div class="col">
+          <!-- teste -->
+          <section class="panel gold hidden" id="testCard">
+            <div class="eyebrow gold-t">Semana de teste</div>
+            <h2>Teste ATLAS</h2>
+            <p class="hint">A cada 4 semanas, num dia de rua (troque a sessão de terça por ele). Esforço forte mas com técnica — não é pra ir à exaustão. Registre cada resultado.</p>
+            <div id="testList"></div>
+          </section>
+
+          <!-- datas-chave -->
+          <section class="panel">
+            <div class="panel-head"><div><h2>Datas-chave</h2><p class="hint">O que vem pela frente no ATLAS.</p></div></div>
+            <div class="kd-table" id="keyDates"></div>
+          </section>
+
+          <!-- missão -->
+          <section class="panel frost" id="missionCard">
+            <div class="panel-head">
+              <div><div class="eyebrow ink">Missão do mês <span id="mNum"></span></div><h2 id="mTitle">Missão</h2></div>
+              <button class="btn dark small" id="mDone" type="button">Concluir</button>
+            </div>
+            <p class="hint" id="mText"></p>
+            <p class="footnote">Além do físico, as forças de elite treinam navegação, primeiros socorros e autonomia. Aqui isso vira uma missão por mês, sem pressa.</p>
+          </section>
+
+          <!-- regras -->
+          <section class="panel">
+            <details class="rules-box">
+              <summary><span>Regras de ouro do ATLAS</span><svg><use href="#i-down"/></svg></summary>
+              <ul class="rules">
+                <li><b>Carga:</b> termine cada série sentindo que ainda faria 2–4 repetições. Subiu fácil as reps de cima em todas as séries? Aumente a carga na próxima vez.</li>
+                <li><b>Descanso:</b> 60–120 s entre séries; corrida só com 24–48 h entre sessões.</li>
+                <li><b>Progressão:</b> só avance de etapa na rua se a anterior ficou confortável e sem dor no dia seguinte. Repetir semana é normal, não é falha.</li>
+                <li><b>Trilha:</b> comece em parques administrados, avise alguém do percurso e horário de volta, leve água. Nada de trilha isolada ou sobrevivência improvisada.</li>
+                <li><b>Pare e procure avaliação</b> se aparecer dor aguda, inchaço, mudança no jeito de andar, dor no peito, tontura ou falta de ar fora do normal.</li>
+                <li><b>Domingo é treino também:</b> sono, comida e hidratação são onde o corpo realmente evolui.</li>
+              </ul>
+              <div class="row start-edit"><label for="startEdit">Início do programa</label><input id="startEdit" type="date" /><button class="btn ghost small" id="startEditBtn" type="button">Alterar</button></div>
+            </details>
+          </section>
+        </div>
+
+        <!-- sessão do dia (painel verde) -->
+        <section class="panel green" id="sessionCard">
+          <div class="panel-head">
+            <div><div class="eyebrow light" id="sDay">Hoje</div><h2 class="session-title" id="sTitle">Sessão</h2></div>
+            <span class="tag light" id="sDur"></span>
+          </div>
+          <p class="hint light" id="sIntro"></p>
+          <div id="sBlocks"></div>
+          <div class="actions"><button class="btn white block" id="doneBtn" type="button">✓ Marcar sessão como feita</button></div>
+        </section>
       </div>
-    </div>
-
-    <div class="scroll-arrow" onclick="document.getElementById('destaque').scrollIntoView({behavior:'smooth'})">
-      <span>↓</span>
-      <p>role pra ver mais</p>
     </div>
   </section>
 
-  <section id="destaque">
-    <div class="destaque-wrapper reveal">
-      <img src="imagens/FOTO PRINCIPAL.webp" alt="Nossa foto especial" class="destaque-img">
-      <div class="destaque-overlay">
-        <p class="destaque-text">💚 Nossa história</p>
+  <!-- ================= PAINEL ================= -->
+  <section class="view" id="v-painel">
+    <section class="stage">
+      <div class="stage-head">
+        <div>
+          <div class="eyebrow">Painel</div>
+          <h2 class="stage-title">Suas áreas de evolução</h2>
+          <p class="hint">Gire as pastas para filtrar. Cada pasta é uma área do ATLAS.</p>
+        </div>
+        <div class="count-pills">
+          <span class="cpill"><svg><use href="#i-folder"/></svg>Indicadores (<b id="stMetrics">0</b>)</span>
+          <span class="cpill"><svg><use href="#i-tag"/></svg>Medições (<b id="stEntries">0</b>)</span>
+          <span class="cpill"><svg><use href="#i-trophy"/></svg>Recordes (<b id="stPRs">0</b>)</span>
+        </div>
       </div>
+      <div class="deck-wrap">
+        <article class="float-card" id="areaFloat">
+          <div class="fc-top"><span class="fc-title" id="afTitle">Todas</span><svg class="fc-arrow"><use href="#i-arrow"/></svg></div>
+          <div class="fc-sub" id="afSub">—</div>
+          <div class="fc-big"><span id="afPct">0</span><small>%</small></div>
+          <div class="fc-cap" id="afCap">dos indicadores evoluindo</div>
+          <span class="fc-blob"></span><span class="fc-knob"></span>
+        </article>
+        <div class="deck" id="areaDeck" role="listbox" aria-label="Áreas"></div>
+        <svg class="deck-arc" viewBox="0 0 220 120" aria-hidden="true"><path d="M10 115a100 100 0 0 1 200 0" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="1.2"/><g class="arc-knob" id="areaKnob"><circle r="9" fill="#0d0f0d" stroke="#2bd46a" stroke-width="1.5"/><path d="M-3.5-2.5-6 0l2.5 2.5M3.5-2.5 6 0l-2.5 2.5" fill="none" stroke="#2bd46a" stroke-width="1.3" stroke-linecap="round"/></g></svg>
+      </div>
+    </section>
+
+    <div class="dash-grid">
+      <section class="panel" id="reviewPanel">
+        <div class="panel-head"><div><h2 id="reviewTitle">Resumo do mês</h2><p class="hint">Sua revisão mensal em um olhar.</p></div></div>
+        <div class="review">
+          <div class="rv"><div class="v" id="rvEntries">0</div><div class="k">Medições no mês</div></div>
+          <div class="rv"><div class="v" id="rvImproved">0</div><div class="k">Indicadores que avançaram</div></div>
+          <div class="rv"><div class="v" id="rvPRs">0</div><div class="k">Recordes no mês</div></div>
+          <div class="rv"><div class="v" id="rvStreak">0</div><div class="k">Semanas seguidas</div></div>
+        </div>
+        <div id="staleWrap" class="hidden">
+          <h3>Precisam de nova medição <span class="muted">(+30 dias)</span></h3>
+          <ul class="list-mini" id="staleList"></ul>
+        </div>
+        <div id="backupNag" class="footnote hidden"></div>
+      </section>
+
+      <section class="panel frost last-card">
+        <div class="eyebrow ink">Último registro</div>
+        <div class="lc-big" id="stLast">—</div>
+        <div class="lc-sub" id="stLastAgo">&nbsp;</div>
+        <button class="btn dark small" type="button" data-goto="registrar"><svg><use href="#i-plus"/></svg>Nova medição</button>
+        <span class="fc-blob"></span>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div><h2>Meus indicadores</h2><p class="hint">Toque num cartão para ver o gráfico completo, definir meta e o que conta como melhora.</p></div>
+      </div>
+      <div class="chips" id="areaChips"></div>
+      <div class="metric-list" id="metricList"></div>
+    </section>
+  </section>
+
+  <!-- ================= REGISTRAR ================= -->
+  <section class="view" id="v-registrar">
+    <div class="reg-grid">
+      <section class="panel glass-strong">
+        <div class="eyebrow">Registrar</div>
+        <h2 class="stage-title" id="formTitle">Nova medição</h2>
+        <p class="hint">Cada lançamento vira um ponto no histórico do indicador. Mesmo nome + mesma unidade = mesmo indicador.</p>
+        <div id="recentWrap" class="hidden recent">
+          <label>Repetir um indicador</label>
+          <div class="chips" id="recentChips"></div>
+        </div>
+        <form id="entryForm" autocomplete="off">
+          <div class="form-grid">
+            <div class="field full">
+              <label for="name">O que você está medindo?</label>
+              <input id="name" list="suggestions" maxlength="60" placeholder="Ex.: Peso corporal, Leg press, Caminhada" required />
+              <datalist id="suggestions"></datalist>
+            </div>
+            <div class="field">
+              <label for="value">Resultado</label>
+              <input id="value" class="big-input" type="number" inputmode="decimal" min="0" step="any" placeholder="Ex.: 63" required />
+            </div>
+            <div class="field">
+              <label for="unit">Unidade</label>
+              <select id="unit">
+                <option value="kg">kg</option><option value="reps">repetições</option><option value="min">minutos</option>
+                <option value="km">km</option><option value="m">metros</option><option value="cm">cm</option>
+                <option value="s">segundos</option><option value="bpm">bpm</option><option value="nível">nível</option>
+                <option value="%">%</option><option value="outro">personalizada…</option>
+              </select>
+            </div>
+            <div class="field full hidden" id="customUnitWrap">
+              <label for="customUnit">Digite a unidade</label>
+              <input id="customUnit" maxlength="18" placeholder="Ex.: km/h, pontos, andares" />
+            </div>
+            <div class="field full"><div class="ctx" id="ctxLine"></div></div>
+            <div class="field"><label for="date">Data</label><input id="date" type="date" required /></div>
+            <div class="field"><label for="category">Área</label><select id="category"></select></div>
+            <div class="field"><label for="sets">Séries <span class="muted">(opcional)</span></label><input id="sets" type="number" inputmode="numeric" min="1" step="1" placeholder="3" /></div>
+            <div class="field"><label for="reps">Repetições <span class="muted">(opcional)</span></label><input id="reps" type="number" inputmode="numeric" min="1" step="1" placeholder="10" /></div>
+            <div class="field full">
+              <label for="notes">Observações <span class="muted">(opcional)</span></label>
+              <textarea id="notes" maxlength="500" placeholder="Ex.: execução controlada, sem dor; terreno com subida."></textarea>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="btn primary lg" type="submit" id="saveBtn">Salvar medição</button>
+            <button class="btn ghost hidden" type="button" id="cancelEdit">Cancelar edição</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel green guide-panel">
+        <div class="eyebrow light">Como usar no ATLAS</div>
+        <h2>Sem limite de indicadores</h2>
+        <p class="hint light">Foco na ordem de prioridade do projeto.</p>
+        <div class="guide">
+          <div class="gi"><b>01</b><strong>Linha de base</strong><span>Registre hoje peso, medidas e as cargas atuais de cada exercício.</span></div>
+          <div class="gi"><b>02</b><strong>Atualize com a data real</strong><span>Não precisa lançar tudo todo dia — o painel avisa o que ficou parado há mais de 30 dias.</span></div>
+          <div class="gi"><b>03</b><strong>Revise todo mês</strong><span>Recordes, metas e o resumo mensal mostram se o conjunto está subindo.</span></div>
+        </div>
+        <h3>Prioridades</h3>
+        <ul class="prio">
+          <li><b>1</b><span>Força</span><em>academia e cargas</em></li>
+          <li><b>2</b><span>Cardiorrespiratório</span><em>caminhada → corrida</em></li>
+          <li><b>3</b><span>Trilha / outdoor</span><em>parques e terrenos</em></li>
+          <li><b>4</b><span>Mobilidade</span><em>equilíbrio e controle</em></li>
+          <li><b>5</b><span>Natação</span><em>opcional, etapa futura</em></li>
+        </ul>
+        <p class="footnote light">Dica: em exercícios de força com séries e repetições, o detalhe do indicador mostra a <b>carga máxima estimada (1RM)</b> — útil para comparar dias com repetições diferentes.</p>
+      </section>
     </div>
   </section>
 
-  <section id="galeria">
-    <h2 class="section-title reveal">📸 Nossas Memórias</h2>
-    <div class="mosaic">
-
-      <div class="mosaic-row">
-        <div class="foto-card grande reveal" data-src="imagens/IMG_20251120_195121.webp"><img src="imagens/IMG_20251120_195121.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        <div class="mosaic-col">
-          <div class="foto-card reveal" data-src="imagens/IMG_20251226_125430.webp"><img src="imagens/IMG_20251226_125430.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-          <div class="foto-card reveal" data-src="imagens/IMG_20251120_195118.webp"><img src="imagens/IMG_20251120_195118.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        </div>
+  <!-- ================= HISTÓRICO ================= -->
+  <section class="view" id="v-historico">
+    <section class="panel">
+      <div class="panel-head">
+        <div><div class="eyebrow">Histórico</div><h2 class="stage-title">Histórico completo</h2><p class="hint">Do mais recente para o mais antigo. 🏆 marca recordes pessoais.</p></div>
       </div>
-
-      <div class="mosaic-row tres">
-        <div class="foto-card reveal" data-src="imagens/IMG_20251120_194637.webp"><img src="imagens/IMG_20251120_194637.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        <div class="foto-card reveal" data-src="imagens/IMG_20251120_194638.webp"><img src="imagens/IMG_20251120_194638.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        <div class="foto-card reveal" data-src="imagens/IMG_20250917_074544.webp"><img src="imagens/IMG_20250917_074544.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
+      <div class="hfilters">
+        <div class="field"><label for="filter">Indicador</label><select id="filter"></select></div>
+        <div class="field search-field"><label for="search">Buscar</label><svg><use href="#i-search"/></svg><input id="search" type="search" placeholder="Nome, área ou observação" /></div>
       </div>
-
-      <div class="mosaic-row invertida">
-        <div class="mosaic-col">
-          <div class="foto-card reveal" data-src="imagens/IMG_20250917_074553.webp"><img src="imagens/IMG_20250917_074553.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-          <div class="foto-card reveal" data-src="imagens/IMG_20250703_073043.webp"><img src="imagens/IMG_20250703_073043.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        </div>
-        <div class="foto-card grande reveal" data-src="imagens/IMG_20250703_073242.webp"><img src="imagens/IMG_20250703_073242.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-      </div>
-
-      <div class="mosaic-row quatro">
-        <div class="foto-card reveal" data-src="imagens/IMG_20250703_073248.webp"><img src="imagens/IMG_20250703_073248.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        <div class="foto-card reveal" data-src="imagens/IMG_20250703_073253.webp"><img src="imagens/IMG_20250703_073253.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        <div class="foto-card reveal" data-src="imagens/IMG_20240810_124703.webp"><img src="imagens/IMG_20240810_124703.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        <div class="foto-card reveal" data-src="imagens/IMG_20240810_124722.webp"><img src="imagens/IMG_20240810_124722.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-      </div>
-
-      <div class="mosaic-row">
-        <div class="foto-card grande reveal" data-src="imagens/IMG_20240521_221457.webp"><img src="imagens/IMG_20240521_221457.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        <div class="mosaic-col">
-          <div class="foto-card reveal" data-src="imagens/IMG_20240330_203610.webp"><img src="imagens/IMG_20240330_203610.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-          <div class="foto-card reveal" data-src="imagens/IMG_20240316_173019.webp"><img src="imagens/IMG_20240316_173019.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        </div>
-      </div>
-
-      <div class="mosaic-row tres">
-        <div class="foto-card reveal" data-src="imagens/IMG_20240126_074256.webp"><img src="imagens/IMG_20240126_074256.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        <div class="foto-card reveal" data-src="imagens/IMG_20230829_072816.webp"><img src="imagens/IMG_20230829_072816.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        <div class="foto-card reveal" data-src="imagens/IMG_20230501_191756.webp"><img src="imagens/IMG_20230501_191756.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-      </div>
-
-      <div class="mosaic-row quatro">
-        <div class="foto-card reveal" data-src="imagens/IMG_20221109_131539.webp"><img src="imagens/IMG_20221109_131539.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        <div class="foto-card reveal" data-src="imagens/IMG_20221109_131536.webp"><img src="imagens/IMG_20221109_131536.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        <div class="foto-card reveal" data-src="imagens/IMG-20230924-WA0044.webp"><img src="imagens/IMG-20230924-WA0044.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        <div class="foto-card reveal" data-src="imagens/IMG-20230503-WA0015.webp"><img src="imagens/IMG-20230503-WA0015.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-      </div>
-
-      <div class="mosaic-row invertida">
-        <div class="mosaic-col">
-          <div class="foto-card reveal" data-src="imagens/IMG-20221213-WA0022.webp"><img src="imagens/IMG-20221213-WA0022.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-          <div class="foto-card reveal" data-src="imagens/IMG-20220808-WA0021.webp"><img src="imagens/IMG-20220808-WA0021.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        </div>
-        <div class="foto-card grande reveal" data-src="imagens/IMG-20220703-WA0108.webp"><img src="imagens/IMG-20220703-WA0108.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-      </div>
-
-      <div class="mosaic-row tres">
-        <div class="foto-card reveal" data-src="imagens/IMG-20220703-WA0106.webp"><img src="imagens/IMG-20220703-WA0106.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        <div class="foto-card reveal" data-src="imagens/IMG-20220702-WA0061.webp"><img src="imagens/IMG-20220702-WA0061.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        <div class="foto-card reveal" data-src="imagens/IMG-20201017-WA0008.webp"><img src="imagens/IMG-20201017-WA0008.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-      </div>
-
-      <div class="mosaic-row quatro">
-        <div class="foto-card reveal" data-src="imagens/P_20220101_012411.webp"><img src="imagens/P_20220101_012411.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        <div class="foto-card reveal" data-src="imagens/IMAGEM.webp"><img src="imagens/IMAGEM.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        <div class="foto-card reveal" data-src="imagens/bf8fae1825ec1db1d5f4d69f52cce8de.webp"><img src="imagens/bf8fae1825ec1db1d5f4d69f52cce8de.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-        <div class="foto-card reveal" data-src="imagens/Screenshot_2023-04-23-23-54-15-377_com.whatsapp~2.webp"><img src="imagens/Screenshot_2023-04-23-23-54-15-377_com.whatsapp~2.thumb.webp" alt="" loading="lazy"><div class="glow-border"></div></div>
-      </div>
-
-    </div>
+      <div id="historyList"></div>
+    </section>
   </section>
 
-  <section id="mensagem-final">
-    <div class="mensagem-card reveal">
-      <div class="coracao-big">🐼💚</div>
-      <h2>Te amo, minha Panda!</h2>
-      <p>Você é a melhor coisa que aconteceu na minha vida.</p>
+  <!-- ================= DADOS ================= -->
+  <section class="view" id="v-dados">
+    <div class="data-grid">
+      <section class="panel frost data-main">
+        <div class="eyebrow ink">Armazenamento</div>
+        <h2>Onde seus dados ficam</h2>
+        <p class="hint" id="storageText">Neste aparelho.</p>
+        <div class="data-stats">
+          <div><b id="dsEntries">0</b><span>medições</span></div>
+          <div><b id="dsMetrics">0</b><span>indicadores</span></div>
+          <div><b id="dsSize">0</b><span>KB guardados</span></div>
+        </div>
+        <div class="actions">
+          <button class="btn dark" id="exportBtn" type="button"><svg><use href="#i-download"/></svg>Baixar backup (JSON)</button>
+          <button class="btn dark-ghost" id="csvBtn" type="button"><svg><use href="#i-download"/></svg>Planilha (CSV)</button>
+          <button class="btn dark-ghost" id="copyBtn" type="button"><svg><use href="#i-copy"/></svg>Copiar backup</button>
+        </div>
+        <p class="footnote" id="lastBackupText"></p>
+        <span class="fc-blob"></span>
+      </section>
+      <section class="panel">
+        <div class="eyebrow">Importar</div>
+        <h2>Trazer um backup</h2>
+        <p class="hint">Aceita backups da versão antiga e da nova. Registros repetidos são ignorados automaticamente.</p>
+        <div class="actions">
+          <label class="btn secondary" for="importFile"><svg><use href="#i-upload"/></svg>Escolher arquivo JSON</label>
+          <input class="hidden" id="importFile" type="file" accept="application/json,.json" />
+          <button class="btn ghost" id="pasteToggle" type="button">Colar texto do backup</button>
+        </div>
+        <div id="pasteWrap" class="hidden paste">
+          <textarea class="code" id="pasteArea" placeholder='Cole aqui o conteúdo do backup ({"entries":[...]})'></textarea>
+          <div class="actions"><button class="btn primary small" id="pasteImport" type="button">Importar texto</button></div>
+        </div>
+      </section>
+      <section class="panel danger-zone">
+        <div class="eyebrow red">Zona de cuidado</div>
+        <h2>Exemplos e limpeza</h2>
+        <div class="actions">
+          <button class="btn ghost" id="exampleBtn" type="button">Inserir dados de exemplo</button>
+          <button class="btn danger" id="deleteAllBtn" type="button">Apagar todos os dados</button>
+        </div>
+        <p class="footnote">Os exemplos são fictícios e marcados nas observações — exclua quando começar a usar de verdade.</p>
+      </section>
     </div>
   </section>
+</main>
 
-  <a href="chat.html" id="chatFab" title="Abrir chat">
-    💬
-    <span id="chatBadge" class="chat-badge" style="display:none">0</span>
-  </a>
+<!-- ===== detalhe do indicador ===== -->
+<div class="overlay" id="detailOv" aria-hidden="true">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+    <div class="grab"></div>
+    <div class="panel-head">
+      <div><div class="eyebrow" id="dArea">Área</div><h2 class="stage-title" id="dTitle">Indicador</h2></div>
+      <button class="icon-btn" data-close aria-label="Fechar"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div id="dChart" class="chart-box"></div>
+    <div class="dgrid" id="dStats"></div>
+    <div class="sub-panel">
+      <h3>O que conta como melhora?</h3>
+      <div class="seg" id="dDir">
+        <button type="button" data-dir="up">Maior é melhor</button>
+        <button type="button" data-dir="down">Menor é melhor</button>
+        <button type="button" data-dir="neutral">Depende</button>
+      </div>
+      <p class="footnote">Ex.: carga e distância → maior; tempo para correr 5 km → menor; peso corporal → depende do seu objetivo.</p>
+      <h3>Meta</h3>
+      <div class="row goal-row">
+        <input id="dGoal" type="number" inputmode="decimal" step="any" min="0" placeholder="Ex.: 40" />
+        <span class="muted" id="dGoalUnit">kg</span>
+        <button class="btn secondary small" id="dGoalSave" type="button">Salvar meta</button>
+        <button class="btn ghost small" id="dGoalClear" type="button">Remover</button>
+      </div>
+    </div>
+    <div class="actions"><button class="btn primary" id="dAdd" type="button"><svg><use href="#i-plus"/></svg>Registrar nova medição</button></div>
+    <h3 class="list-title">Medições</h3>
+    <div id="dList"></div>
+  </div>
+</div>
 
-  <audio id="audio" src="musica.mp3" loop></audio>
-  <script src="js/auth.js" type="module"></script>
-  <script src="js/main.js" type="module"></script>
+<!-- ===== atalhos ===== -->
+<div class="overlay" id="menuOv" aria-hidden="true">
+  <div class="dialog menu-dialog" role="dialog" aria-modal="true" aria-label="Atalhos">
+    <div class="panel-head"><h2>Atalhos</h2><button class="icon-btn sm" data-close-menu aria-label="Fechar"><svg><use href="#i-close"/></svg></button></div>
+    <div class="menu-list">
+      <button type="button" data-goto="plano"><svg><use href="#i-plan"/></svg>Plano da semana<kbd>1</kbd></button>
+      <button type="button" data-goto="painel"><svg><use href="#i-chart"/></svg>Painel<kbd>2</kbd></button>
+      <button type="button" data-goto="registrar"><svg><use href="#i-plus"/></svg>Nova medição<kbd>N</kbd></button>
+      <button type="button" data-goto="historico"><svg><use href="#i-history"/></svg>Histórico<kbd>4</kbd></button>
+      <button type="button" data-goto="dados"><svg><use href="#i-gear"/></svg>Dados e backup<kbd>5</kbd></button>
+      <button type="button" id="menuSearch"><svg><use href="#i-search"/></svg>Buscar<kbd>/</kbd></button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== confirmação ===== -->
+<div class="overlay" id="confirmOv" aria-hidden="true">
+  <div class="dialog" role="alertdialog" aria-modal="true">
+    <h2 id="cfTitle">Confirmar</h2>
+    <p class="hint" id="cfText"></p>
+    <div class="actions end">
+      <button class="btn ghost" id="cfNo" type="button">Cancelar</button>
+      <button class="btn danger" id="cfYes" type="button">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn" class="hidden" type="button">Desfazer</button></div>
+
+<script src="js/atlas.js"></script>
 </body>
 </html>
