@@ -538,3 +538,17 @@ textarea.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;m
 
 input[type=number]{-moz-appearance:textfield}
 input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+
+.pr{color:var(--gold);width:1em;height:1em;vertical-align:-.12em}
+.badge svg{width:11px;height:11px;margin-right:3px;vertical-align:-1px}
+.lst svg,#backupNag svg{width:12px;height:12px;vertical-align:-2px;margin-right:2px}
+
+/* utilitários (substituem estilos inline: CSP sem 'unsafe-inline') */
+.sprite{position:absolute}
+.mw0{min-width:0}
+.lnk{color:var(--green)}
+.v-sm{font-size:1.05rem!important}
+.mt6{margin-top:6px}
+.acts.flush{margin:0}
+.empty.wide{grid-column:1/-1}
+.actions.center{justify-content:center}

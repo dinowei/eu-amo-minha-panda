@@ -12,6 +12,7 @@ const SUGGEST = {'Peso corporal':['Corpo','kg'],'Cintura':['Corpo','cm'],'Leg pr
 const DAY = 86400000;
 const DEFAULT_DIR = {'teste 2,4 km||min':'down','circuito atlas||min':'down','fc de repouso||bpm':'down','cintura||cm':'down'};
 const $ = id => document.getElementById(id);
+const SEC = window.AtlasSecurity;
 
 /* ---------- utilidades ---------- */
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -49,93 +50,27 @@ function sanitizeEntry(e){
 function loadLocal(){
   try{
     const raw = localStorage.getItem(KEY);
-    if(raw){ const s = JSON.parse(raw); return normalizeState(s); }
-    const old = JSON.parse(localStorage.getItem(OLD_KEY)||'[]');
+    if(raw){ const s = SEC.safeParse(raw, 20*1024*1024); return normalizeState(s); }
+    const old = SEC.safeParse(localStorage.getItem(OLD_KEY)||'[]', 20*1024*1024);
     if(Array.isArray(old) && old.length) return normalizeState({entries:old});
   }catch{ localOK = false; }
   return normalizeState({});
 }
 function normalizeState(s){
   return { entries:(Array.isArray(s.entries)?s.entries:[]).map(sanitizeEntry).filter(Boolean),
-    metrics:(s.metrics && typeof s.metrics==='object') ? s.metrics : {},
+    metrics:SEC.sanitizeMetrics(s.metrics),
     deleted:Array.isArray(s.deleted) ? s.deleted.slice(-2000) : [], lastBackup:s.lastBackup||null,
-    program:(s.program && /^\d{4}-\d{2}-\d{2}$/.test(s.program.start||'')) ? s.program : null,
-    done:(s.done && typeof s.done==='object') ? s.done : {} };
+    program:SEC.sanitizeProgram(s.program),
+    done:SEC.sanitizeDone(s.done) };
 }
 function saveLocal(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); localOK = true; }catch{ localOK = false; } }
-function commit(years){ saveLocal(); cloud.queue(years); render(); }
+function commit(){ saveLocal(); render(); }
 
-/* ---------- nuvem (quando aberto como artifact no Claude) ---------- */
-const cloud = {
-  db:null, uid:null, ready:false, busy:false, dirty:new Set(), metaDirty:false, timer:null, error:false,
-  async init(){
-    if(!(window.claude && typeof window.claude.use==='function')) return;
-    try{
-      const [db,user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
-      if(!db || !user) return;
-      const id = await user.id(); if(!id) return;
-      this.db = db; this.uid = id; setPill('sync');
-      const snap = await Promise.race([db.collection('data/users/'+id).get(), new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),12000))]);
-      const remote = { entries:[], metrics:{}, deleted:[], lastBackup:null, program:null, done:{} };
-      snap.docs.forEach(d => { const b = d.data()||{};
-        if(d.id==='atlas-meta'){ remote.metrics=b.metrics||{}; remote.deleted=b.deleted||[]; remote.lastBackup=b.lastBackup||null; remote.program=b.program||null; remote.done=b.done||{}; }
-        else if(d.id.startsWith('atlas-y')) remote.entries.push(...(b.entries||[])); });
-      const before = JSON.stringify(state);
-      state = mergeStates(state, normalizeState(remote));
-      this.ready = true;
-      saveLocal(); render();
-      // envia tudo o que for diferente da nuvem
-      const yearsLocal = new Set(state.entries.map(e=>e.date.slice(0,4)));
-      snap.docs.forEach(d=>{ if(d.id.startsWith('atlas-y')) yearsLocal.add(d.id.slice(7)); });
-      const remoteNorm = JSON.stringify(mergeStates(normalizeState(remote), normalizeState({})));
-      if(JSON.stringify(state)!==remoteNorm || before!==JSON.stringify(state)) this.queue([...yearsLocal], true);
-      else setPill('cloud');
-    }catch(err){ this.error = true; setPill('local'); }
-  },
-  queue(years, meta=true){
-    if(!this.ready) return;
-    (years||[]).forEach(y=>this.dirty.add(y)); if(meta) this.metaDirty = true;
-    setPill('sync'); clearTimeout(this.timer); this.timer = setTimeout(()=>this.flush(), 700);
-  },
-  async flush(){
-    if(this.busy){ clearTimeout(this.timer); this.timer=setTimeout(()=>this.flush(),400); return; }
-    this.busy = true;
-    try{
-      const col = this.db.collection('data/users/'+this.uid);
-      const years = [...this.dirty]; this.dirty.clear();
-      for(const y of years){
-        const list = state.entries.filter(e=>e.date.slice(0,4)===y);
-        await withRetry(()=> list.length ? col.doc('atlas-y'+y).set({entries:list, updatedAt:Date.now()}) : col.doc('atlas-y'+y).delete());
-      }
-      if(this.metaDirty){ this.metaDirty=false;
-        await withRetry(()=>col.doc('atlas-meta').set({metrics:state.metrics, deleted:state.deleted.slice(-2000), lastBackup:state.lastBackup, program:state.program, done:state.done, updatedAt:Date.now()})); }
-      setPill(this.dirty.size||this.metaDirty ? 'sync' : 'cloud');
-    }catch(err){
-      setPill('cloudErr');
-      if(err && err.code==='quota_exceeded') toast('Limite de armazenamento na nuvem atingido. Baixe um backup.');
-    }finally{ this.busy=false; }
-  }
-};
-async function withRetry(fn){ try{ return await fn(); }catch(e){ if(e && e.code==='unavailable'){ await new Promise(r=>setTimeout(r,600+Math.random()*600)); return fn(); } throw e; } }
-function mergeStates(a,b){
-  const deleted = [...new Set([...(a.deleted||[]),...(b.deleted||[])])];
-  const del = new Set(deleted); const map = new Map();
-  [...a.entries,...b.entries].forEach(e=>{ if(del.has(e.id)) return; const cur=map.get(e.id); if(!cur || (e.updatedAt||0)>(cur.updatedAt||0)) map.set(e.id,e); });
-  const metrics = {...b.metrics}; Object.entries(a.metrics||{}).forEach(([k,v])=>{ const o=metrics[k]; if(!o || (v.updatedAt||0)>=(o.updatedAt||0)) metrics[k]=v; });
-  const lb = [a.lastBackup,b.lastBackup].filter(Boolean).sort().at(-1)||null;
-  const done = {...(b.done||{})}; Object.entries(a.done||{}).forEach(([k,v])=>{ const o=done[k]; if(!o || (v.t||0)>=(o.t||0)) done[k]=v; });
-  const program = !a.program ? b.program||null : !b.program ? a.program : ((a.program.t||0)>=(b.program.t||0) ? a.program : b.program);
-  return { entries:[...map.values()], metrics, deleted:deleted.slice(-2000), lastBackup:lb, program, done };
-}
 function setPill(mode){
   const p = $('syncPill'); p.className = 'pill';
-  const txt = { local:'● Salvo neste aparelho', sync:'↻ Sincronizando…', cloud:'☁︎ Sincronizado na nuvem', cloudErr:'⚠︎ Falha ao sincronizar — salvo no aparelho', nostore:'⚠︎ Armazenamento indisponível' }[mode];
-  if(mode==='cloud'||mode==='sync') p.classList.add('cloud');
-  if(mode==='cloudErr'||mode==='nostore') p.classList.add('warn');
-  p.textContent = txt;
-  $('storageText').innerHTML = cloud.ready
-    ? 'Seus dados ficam <b>na sua conta Claude</b> (privados, só você vê) e também em cópia neste aparelho. Abrindo esta página em outro celular ou computador logado, tudo aparece lá. Mesmo assim, um backup de vez em quando é boa prática.'
-    : 'Seus dados ficam <b>no navegador deste aparelho</b>. Limpar os dados do navegador apaga tudo — baixe um backup periodicamente. Para levar o diário a outro celular ou computador, baixe o backup aqui e use <b>Importar</b> lá.';
+  p.textContent = mode==='nostore' ? '⚠︎ Armazenamento indisponível' : '● Salvo neste aparelho';
+  if(mode==='nostore') p.classList.add('warn');
+  $('storageText').innerHTML = 'Seus dados ficam <b>no navegador deste aparelho</b>. Limpar os dados do navegador apaga tudo — baixe um backup periodicamente. Para levar o diário a outro celular ou computador, baixe o backup aqui e use <b>Importar</b> lá.';
 }
 
 /* ---------- cálculos ---------- */
@@ -309,7 +244,7 @@ function exRow(it, dateIso){
   let last='';
   if(it.log && it.unit){ const g=groups().get(keyOf(it.name,it.unit)); if(g) last=`${ico('i-history')}último: ${fmt(g.last.value)} ${esc(unitLabel(it.unit))} · ${fmtShort(g.last.date)}`; }
   const btn = it.log && it.unit ? `<button class="btn secondary small" data-plan='${esc(JSON.stringify({n:it.name,u:it.unit,c:it.cat,s:it.sets,r:it.reps,d:dateIso}))}'>Registrar</button>` : '';
-  return `<div class="ex"><div style="min-width:0"><div class="n">${esc(it.name)}</div><div class="rx">${esc(it.rx)}</div>${it.note?`<div class="nt">${esc(it.note)}</div>`:''}${last?`<div class="lst">${last}</div>`:''}</div>${btn}</div>`;
+  return `<div class="ex"><div class="mw0"><div class="n">${esc(it.name)}</div><div class="rx">${esc(it.rx)}</div>${it.note?`<div class="nt">${esc(it.note)}</div>`:''}${last?`<div class="lst">${last}</div>`:''}</div>${btn}</div>`;
 }
 
 /* ---------- palco 3D de pastas ---------- */
@@ -429,7 +364,7 @@ function renderPlan(){
   else { $('pPhaseTag').textContent=`Fase ${ph.n} · ${ph.name}`; $('pWeekTitle').textContent=`Semana ${w}${ph.to!==Infinity?` de ${ph.to}`:''} · ${fmtShort(wkStart)} a ${fmtShort(addDays(wkStart,6))}`; $('pPhaseGoal').textContent=ph.goal; }
   const pct = Math.max(0,Math.min(100,(w-1+ (weekOffset===0 ? ((new Date(ts(today)).getUTCDay()+6)%7+1)/7 : 1))/12*100));
   $('pProgBar').style.width = (w<1?0:pct).toFixed(0)+'%';
-  $('pProgTxt').textContent = w<1 ? '' : w<=12 ? `Ciclo base: ${pct.toFixed(0)}%` : 'Ciclo base concluído 💪';
+  $('pProgTxt').textContent = w<1 ? '' : w<=12 ? `Ciclo base: ${pct.toFixed(0)}%` : 'Ciclo base concluído';
   const doneCount = PLANNED.filter(d=>isDone(addDays(wkStart,(d+6)%7))).length;
   $('pAdh').textContent = `${doneCount}/5 sessões na semana`;
   // pastas 3D da semana
@@ -474,7 +409,7 @@ $('wkToday').addEventListener('click', ()=>{ weekOffset=0; selDate=null; renderP
 bindDeck($('weekStrip'), i=>{ const f=$('weekStrip').children[i]; if(f){ selDate=f.dataset.key; renderPlan(); } });
 $('weekStrip').addEventListener('folder-open', ()=>{ $('sessionCard').scrollIntoView({behavior:reduceMotion?'auto':'smooth', block:'start'}); });
 $('doneBtn').addEventListener('click', ()=>{ const was=isDone(selDate); toggleDone(selDate); if(!was) toast('Sessão concluída. Mais um tijolo no ATLAS.'); });
-$('mDone').addEventListener('click', e=>{ const k=e.currentTarget.dataset.m; const was=isDone(k); toggleDone(k); if(!was) toast('Missão cumprida! 🎖️'); });
+$('mDone').addEventListener('click', e=>{ const k=e.currentTarget.dataset.m; const was=isDone(k); toggleDone(k); if(!was) toast('Missão cumprida!'); });
 
 /* ---------- render ---------- */
 let areaFilter = '', histFilter = '', histSearch = '', openKey = null;
@@ -522,9 +457,9 @@ function render(){
   $('staleWrap').classList.toggle('hidden', !stale.length);
   $('staleList').innerHTML = stale.slice(0,6).map(g=>`<li><span><b>${esc(g.name)}</b> <span class="muted">· ${agoText(daysAgo(g.last.date))}</span></span><button class="btn secondary small" data-quick="${encodeURIComponent(g.key)}">Medir</button></li>`).join('');
   const bd = state.lastBackup ? daysAgo(state.lastBackup.slice(0,10)) : null;
-  const nag = !cloud.ready && state.entries.length>=5 && (bd===null || bd>30);
+  const nag = state.entries.length>=5 && (bd===null || bd>30);
   $('backupNag').classList.toggle('hidden', !nag);
-  $('backupNag').innerHTML = nag ? `💾 ${bd===null?'Você ainda não fez nenhum backup.':`Último backup ${agoText(bd)}.`} <a href="#" data-goto="dados" style="color:var(--green)">Fazer agora</a>` : '';
+  $('backupNag').innerHTML = nag ? `${ico('i-download')} ${bd===null?'Você ainda não fez nenhum backup.':`Último backup ${agoText(bd)}.`} <a href="#" class="lnk" data-goto="dados">Fazer agora</a>` : '';
   $('reviewPanel').classList.toggle('hidden', !state.entries.length);
 
   // chips + pastas 3D de área
@@ -538,17 +473,19 @@ function render(){
     .sort((a,b)=>AREAS.indexOf(a.category)-AREAS.indexOf(b.category) || a.name.localeCompare(b.name,'pt-BR'));
   $('metricList').innerHTML = shown.length ? shown.map(g=>{
     const d=g.last.value-g.first.value, q=quality(d,g.meta.direction), gp=goalProgress(g), dd=daysAgo(g.last.date);
-    const pr = g.prIds.has(g.last.id) ? '<span class="badge">🏆 recorde</span>' : dd>30 ? '<span class="badge stale">parado</span>' : '';
+    const pr = g.prIds.has(g.last.id) ? `<span class="badge">${ico('i-trophy')}recorde</span>` : dd>30 ? '<span class="badge stale">parado</span>' : '';
     return `<article class="card" data-open="${encodeURIComponent(g.key)}" tabindex="0">
-      <div class="top"><div style="min-width:0"><div class="mname">${esc(g.name)}</div>
+      <div class="top"><div class="mw0"><div class="mname">${esc(g.name)}</div>
         <div class="meta"><span class="tag">${esc(g.category)}</span> · ${g.arr.length} ${g.arr.length>1?'medições':'medição'}</div></div>
         <div class="cur"><strong>${fmt(g.last.value)}</strong> <span class="muted">${esc(unitLabel(g.unit))}</span>
         <div class="delta ${g.arr.length>1?q:'muted'}">${g.arr.length>1?deltaText(g.first.value,g.last.value,g.unit):'linha de base'}</div></div></div>
       ${spark(g)}
-      ${gp?`<div class="bar"><i style="width:${gp.pct.toFixed(0)}%"></i></div><div class="goalline"><span>${gp.done?'✓ meta atingida':`${gp.pct.toFixed(0)}% da meta`}</span><span>meta ${fmt(gp.goal)} ${esc(unitLabel(g.unit))}</span></div>`:''}
-      <div class="bottom" style="margin-top:6px"><span>${agoText(dd)} ${pr}</span><button class="btn secondary small" data-quick="${encodeURIComponent(g.key)}">＋ Registrar</button></div>
+      ${gp?`<div class="bar"><i data-w="${gp.pct.toFixed(0)}"></i></div><div class="goalline"><span>${gp.done?'✓ meta atingida':`${gp.pct.toFixed(0)}% da meta`}</span><span>meta ${fmt(gp.goal)} ${esc(unitLabel(g.unit))}</span></div>`:''}
+      <div class="bottom mt6"><span>${agoText(dd)} ${pr}</span><button class="btn secondary small" data-quick="${encodeURIComponent(g.key)}">＋ Registrar</button></div>
     </article>`;
-  }).join('') : areaFilter && state.entries.length ? `<div class="empty" style="grid-column:1/-1">Nenhum indicador em <b>${esc(areaFilter)}</b> ainda.<div class="actions" style="justify-content:center"><button class="btn primary" data-goto="registrar">Registrar medição</button></div></div>` : `<div class="empty" style="grid-column:1/-1">Ainda não há medições.<br>Comece pela linha de base: peso corporal e as cargas atuais.<div class="actions" style="justify-content:center"><button class="btn primary" data-goto="registrar">Registrar primeira medição</button></div></div>`;
+  }).join('') : areaFilter && state.entries.length ? `<div class="empty wide">Nenhum indicador em <b>${esc(areaFilter)}</b> ainda.<div class="actions center"><button class="btn primary" data-goto="registrar">Registrar medição</button></div></div>` : `<div class="empty wide">Ainda não há medições.<br>Comece pela linha de base: peso corporal e as cargas atuais.<div class="actions center"><button class="btn primary" data-goto="registrar">Registrar primeira medição</button></div></div>`;
+
+  $('metricList').querySelectorAll('[data-w]').forEach(i=>{ i.style.width = Math.max(0,Math.min(100,Number(i.dataset.w)||0))+'%'; });
 
   // sugestões e recentes
   const names = new Map(); gs.forEach(g=>names.set(g.name,[g.category,g.unit])); Object.entries(SUGGEST).forEach(([n,v])=>{ if(![...names.keys()].some(k=>k.toLowerCase()===n.toLowerCase())) names.set(n,v); });
@@ -570,7 +507,7 @@ function render(){
     const m=e.date.slice(0,7); if(m!==curM){ curM=m; html+=`<div class="month">${monthName(m)}</div>`; }
     const g=map.get(keyOf(e.name,e.unit)); const pr = g && g.prIds.has(e.id);
     const det=[e.sets?`${e.sets} séries`:'', e.reps?`${e.reps} rep.`:'', e.notes].filter(Boolean).join(' · ');
-    html+=`<div class="hrow"><div class="l"><div class="t">${pr?'🏆 ':''}${esc(e.name)}</div><div class="s">${fmtDate(e.date)} · ${esc(e.category)}${det?' · '+esc(det):''}</div></div>
+    html+=`<div class="hrow"><div class="l"><div class="t">${pr?ico('i-trophy','pr')+' ':''}${esc(e.name)}</div><div class="s">${fmtDate(e.date)} · ${esc(e.category)}${det?' · '+esc(det):''}</div></div>
       <div class="r"><div class="val">${fmt(e.value)} ${esc(unitLabel(e.unit))}</div><div class="acts"><button class="btn secondary small" data-edit="${esc(e.id)}">Editar</button><button class="btn danger small" data-del="${esc(e.id)}">Excluir</button></div></div></div>`;
   });
   $('historyList').innerHTML = html || `<div class="empty">${state.entries.length?'Nada encontrado com esse filtro.':'Nenhum registro ainda.'}</div>`;
@@ -578,7 +515,7 @@ function render(){
   countTo($('dsEntries'), state.entries.length); countTo($('dsMetrics'), gs.length);
   try{ $('dsSize').textContent = (new Blob([JSON.stringify(state)]).size/1024).toFixed(1).replace('.',','); }catch{}
   $('lastBackupText').textContent = state.lastBackup ? `Último backup baixado/copiado: ${fmtDate(state.lastBackup.slice(0,10))} (${agoText(daysAgo(state.lastBackup.slice(0,10)))}).` : 'Nenhum backup feito ainda.';
-  if(!localOK && !cloud.ready) setPill('nostore');
+  if(!localOK) setPill('nostore');
   if(openKey) renderDetail(map);
   renderPlan();
   updateCtx();
@@ -605,13 +542,13 @@ function renderDetail(map){
     gp ? ['Meta', gp.done?'✓ atingida':`${gp.pct.toFixed(0)}%`, `faltam ${absFmt(gp.goal-g.last.value)} ${esc(unitLabel(g.unit))}`] : ['Medições', String(g.arr.length), `última ${agoText(daysAgo(g.last.date))}`]
   ];
   if(rmBest>0) cells.push(['1RM estimado', `${fmt(Math.round((rm||rmBest)*10)/10)} kg`, rm?`melhor: ${fmt(Math.round(rmBest*10)/10)} kg`:'da melhor série']);
-  $('dStats').innerHTML = cells.map(([k,v,dd])=>`<div class="stat"><div class="k">${k}</div><div class="v" style="font-size:1.05rem">${v}</div><div class="d">${dd}</div></div>`).join('');
+  $('dStats').innerHTML = cells.map(([k,v,dd])=>`<div class="stat"><div class="k">${k}</div><div class="v v-sm">${v}</div><div class="d">${dd}</div></div>`).join('');
   $('dDir').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.dir===g.meta.direction));
   if(document.activeElement!==$('dGoal')) $('dGoal').value = g.meta.goal===null ? '' : g.meta.goal;
   $('dList').innerHTML = g.arr.slice().reverse().map(e=>{
     const det=[e.sets?`${e.sets}×${e.reps||'?'}`:'', e.notes].filter(Boolean).join(' · ');
-    return `<div class="hrow"><div class="l"><div class="t">${g.prIds.has(e.id)?'🏆 ':''}${fmt(e.value)} ${esc(unitLabel(e.unit))}</div><div class="s">${fmtDate(e.date)}${det?' · '+esc(det):''}</div></div>
-    <div class="r"><div class="acts" style="margin:0"><button class="btn secondary small" data-edit="${esc(e.id)}">Editar</button><button class="btn danger small" data-del="${esc(e.id)}">Excluir</button></div></div></div>`;
+    return `<div class="hrow"><div class="l"><div class="t">${g.prIds.has(e.id)?ico('i-trophy','pr')+' ':''}${fmt(e.value)} ${esc(unitLabel(e.unit))}</div><div class="s">${fmtDate(e.date)}${det?' · '+esc(det):''}</div></div>
+    <div class="r"><div class="acts flush"><button class="btn secondary small" data-edit="${esc(e.id)}">Editar</button><button class="btn danger small" data-del="${esc(e.id)}">Excluir</button></div></div></div>`;
   }).join('');
 }
 function closeDetail(){ openKey=null; showOv('detailOv',false); }
@@ -650,7 +587,7 @@ function updateCtx(){
   let extra='';
   if($('value').value!=='' && Number.isFinite(v) && g.meta.direction!=='neutral' && !editingId){
     const better = g.meta.direction==='up' ? v>g.best : v<g.best;
-    if(better) extra = ' · <b>🏆 isso seria um recorde!</b>';
+    if(better) extra = ' · <b>isso seria um recorde!</b>';
   }
   el.innerHTML = `Último: <b>${fmt(g.last.value)} ${esc(unitLabel(g.unit))}</b> em ${fmtDate(g.last.date)}${g.best!==null?` · melhor: <b>${fmt(g.best)}</b>`:''}${extra}`;
 }
@@ -678,7 +615,7 @@ $('entryForm').addEventListener('submit', ev=>{
     state.entries = state.entries.map(e=>{ if(e.id!==editingId) return e; years.add(e.date.slice(0,4)); return {...e,...base}; });
   } else state.entries.push({id:uid(),createdAt:now,...base});
   const wasEditing=!!editingId; resetForm(); commit([...years]);
-  toast(wasEditing ? 'Medição atualizada.' : wasPR ? '🏆 Novo recorde pessoal!' : 'Medição salva.');
+  toast(wasEditing ? 'Medição atualizada.' : wasPR ? 'Novo recorde pessoal!' : 'Medição salva.');
   if(!wasEditing && !openKey){ go(returnTab || 'painel'); }
   returnTab = null;
 });
@@ -782,8 +719,6 @@ let tt; function toast(msg, undo){
 function backupJSON(){ return JSON.stringify({app:'Projeto ATLAS — Diário de evolução',version:2,exportedAt:new Date().toISOString(),entries:state.entries,metrics:state.metrics},null,2); }
 async function download(filename, text, type){
   try{
-    const dl = window.claude && typeof window.claude.use==='function' ? await window.claude.use('downloads') : null;
-    if(dl){ await dl.save({filename, data:new Blob([text],{type})}); return true; }
   }catch(err){ if(err && /declin|cancel|reject/i.test(String(err.code||err.message||''))) return false; }
   try{ const url=URL.createObjectURL(new Blob([text],{type})); const a=document.createElement('a'); a.href=url; a.download=filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1500); return true; }
   catch{ toast('Download bloqueado aqui — use “Copiar backup”.'); return false; }
@@ -792,7 +727,7 @@ function markBackup(){ state.lastBackup=new Date().toISOString(); commit([]); }
 $('exportBtn').addEventListener('click', async ()=>{ if(!state.entries.length){ toast('Ainda não há dados.'); return; } if(await download(`atlas-backup-${todayISO()}.json`, backupJSON(), 'application/json')){ markBackup(); toast('Backup gerado.'); } });
 $('csvBtn').addEventListener('click', async ()=>{
   if(!state.entries.length){ toast('Ainda não há dados.'); return; }
-  const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
+  const q=SEC.csvCell;
   const lines=[['data','indicador','area','resultado','unidade','series','repeticoes','observacoes'].join(';'),
     ...state.entries.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(e=>[e.date,e.name,e.category,String(e.value).replace('.',','),e.unit,e.sets,e.reps,e.notes].map(q).join(';'))];
   if(await download(`atlas-evolucao-${todayISO()}.csv`, '﻿'+lines.join('\r\n'), 'text/csv;charset=utf-8')) toast('Planilha gerada.');
@@ -803,8 +738,10 @@ $('copyBtn').addEventListener('click', async ()=>{
   catch{ $('pasteWrap').classList.remove('hidden'); $('pasteArea').value=backupJSON(); $('pasteArea').select(); toast('Selecionei o texto — copie manualmente.'); }
 });
 function importText(text){
-  let data; try{ data=JSON.parse(text); }catch{ toast('Arquivo inválido: não é um JSON.'); return; }
-  const incoming = (Array.isArray(data)?data:data.entries||[]).map(sanitizeEntry).filter(Boolean);
+  let data; try{ data=SEC.safeParse(text); }catch(err){ toast(err && err.message==='too_large' ? 'Arquivo grande demais (máx. 5 MB).' : 'Arquivo inválido: não é um JSON.'); return; }
+  const list = Array.isArray(data)?data:(data && Array.isArray(data.entries) ? data.entries : []);
+  if(list.length > SEC.LIMITS.importEntries){ toast('Backup com medições demais para importar.'); return; }
+  const incoming = list.map(sanitizeEntry).filter(Boolean);
   if(!incoming.length){ toast('Nenhuma medição válida encontrada.'); return; }
   const ids=new Set(state.entries.map(e=>e.id)); const sig=e=>`${e.date}|${keyOf(e.name,e.unit)}|${e.value}`; const sigs=new Set(state.entries.map(sig));
   const fresh = incoming.filter(e=>!ids.has(e.id) && !sigs.has(sig(e)));
@@ -813,12 +750,12 @@ function importText(text){
     if(!ok) return;
     const del=new Set(fresh.map(e=>e.id)); state.deleted=state.deleted.filter(x=>!del.has(x));
     state.entries.push(...fresh);
-    if(data && data.metrics && typeof data.metrics==='object') Object.entries(data.metrics).forEach(([k,v])=>{ if(!state.metrics[k]) state.metrics[k]=v; });
+    if(data && !Array.isArray(data)) Object.entries(SEC.sanitizeMetrics(data.metrics)).forEach(([k,v])=>{ if(!state.metrics[k]) state.metrics[k]=v; });
     commit([...new Set(fresh.map(e=>e.date.slice(0,4)))]); $('pasteArea').value=''; $('pasteWrap').classList.add('hidden');
     toast(`${fresh.length} medição(ões) importada(s).`);
   });
 }
-$('importFile').addEventListener('change', async ev=>{ const f=ev.target.files[0]; if(f) importText(await f.text()); ev.target.value=''; });
+$('importFile').addEventListener('change', async ev=>{ const f=ev.target.files[0]; ev.target.value=''; if(!f) return; if(f.size>SEC.LIMITS.importBytes){ toast('Arquivo grande demais (máx. 5 MB).'); return; } importText(await f.text()); });
 $('pasteToggle').addEventListener('click', ()=>$('pasteWrap').classList.toggle('hidden'));
 $('pasteImport').addEventListener('click', ()=>{ const t=$('pasteArea').value.trim(); if(t) importText(t); });
 $('exampleBtn').addEventListener('click', async ()=>{
@@ -830,7 +767,7 @@ $('exampleBtn').addEventListener('click', async ()=>{
 });
 $('deleteAllBtn').addEventListener('click', async ()=>{
   if(!state.entries.length){ toast('Não há dados para apagar.'); return; }
-  if(!(await ask('Apagar tudo?','Todas as medições e metas serão removidas'+(cloud.ready?' deste aparelho e da nuvem':'')+'. Baixe um backup antes se quiser guardá-las.','Apagar tudo'))) return;
+  if(!(await ask('Apagar tudo?','Todas as medições e metas serão removidas deste aparelho. Baixe um backup antes se quiser guardá-las.','Apagar tudo'))) return;
   const years=[...new Set(state.entries.map(e=>e.date.slice(0,4)))];
   state.deleted.push(...state.entries.map(e=>e.id)); state.entries=[]; state.metrics={}; resetForm(); commit(years); toast('Todos os dados foram apagados.');
 });
@@ -840,6 +777,4 @@ state = loadLocal();
 fillCategories(); resetForm(); setPill(localOK?'local':'nostore'); render();
 const startTab = (location.hash||'').slice(1); go(['plano','painel','registrar','historico','dados'].includes(startTab) ? startTab : 'plano');
 if(document.fonts && document.fonts.ready) document.fonts.ready.then(moveTabInd);
-cloud.init();
-window.__atlas = { get state(){return state;}, groups, goalProgress, quality, deltaText, streak, mergeStates, e1rm };
 })();

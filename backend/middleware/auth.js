@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const { JWT_SECRET } = require('../config/secrets');
 
 module.exports = (req, res, next) => {
   const header = req.headers.authorization;
@@ -6,9 +7,10 @@ module.exports = (req, res, next) => {
     return res.status(401).json({ error: 'Sem token de autenticação' });
   }
 
-  const token = header.split(' ')[1];
+  const token = header.slice(7);
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET);
+    // algoritmo fixado: impede ataque de "alg: none" / troca de algoritmo
+    req.user = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
     next();
   } catch {
     res.status(401).json({ error: 'Token inválido ou expirado' });

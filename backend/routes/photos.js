@@ -50,7 +50,7 @@ router.post('/', protect, upload.single('photo'), async (req, res) => {
     await photo.populate('uploader', 'name');
     res.status(201).json(photo);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    { console.error(err.message); res.status(500).json({ error: 'Erro interno' }); }
   }
 });
 
@@ -61,7 +61,7 @@ router.get('/', protect, async (req, res) => {
       .sort({ createdAt: -1 });
     res.json(photos);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    { console.error(err.message); res.status(500).json({ error: 'Erro interno' }); }
   }
 });
 
@@ -76,7 +76,7 @@ router.delete('/:id', protect, async (req, res) => {
     await photo.deleteOne();
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    { console.error(err.message); res.status(500).json({ error: 'Erro interno' }); }
   }
 });
 

@@ -1,0 +1,75 @@
+/* Projeto ATLAS — utilitários de segurança (sem dependências).
+   Carregado antes de atlas.js; também importável em Node (testes). */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.AtlasSecurity = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const LIMITS = Object.freeze({
+    importBytes: 5 * 1024 * 1024, // 5 MB por arquivo de backup
+    importEntries: 20000,         // medições por importação
+    metrics: 500,                 // indicadores com meta/direção
+    done: 5000                    // marcações de sessão/missão
+  });
+  const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+  const DIRECTIONS = new Set(['up', 'down', 'neutral']);
+  const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+  /* JSON.parse que descarta chaves de poluição de protótipo e limita o tamanho. */
+  function safeParse(text, maxBytes = LIMITS.importBytes) {
+    if (typeof text !== 'string') throw new Error('invalid');
+    if (text.length > maxBytes) throw new Error('too_large');
+    return JSON.parse(text, (k, v) => (BAD_KEYS.has(k) ? undefined : v));
+  }
+
+  /* Neutraliza injeção de fórmula em planilhas (CSV injection, OWASP):
+     células que começam com = + - @ TAB ou CR ganham um apóstrofo. */
+  function csvCell(value) {
+    let s = String(value ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+
+  /* metas e direção por indicador: só campos conhecidos, tipos validados. */
+  function sanitizeMetrics(raw) {
+    const out = Object.create(null);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    let n = 0;
+    for (const [k, v] of Object.entries(raw)) {
+      if (BAD_KEYS.has(k) || typeof k !== 'string' || k.length > 120 || !v || typeof v !== 'object') continue;
+      if (++n > LIMITS.metrics) break;
+      const m = {};
+      if (DIRECTIONS.has(v.direction)) m.direction = v.direction;
+      if (v.goal !== null && v.goal !== undefined && v.goal !== '' && Number.isFinite(Number(v.goal))) m.goal = Number(v.goal);
+      if (v.goal === null) m.goal = null;
+      m.updatedAt = Number.isFinite(Number(v.updatedAt)) ? Number(v.updatedAt) : 0;
+      out[k] = m;
+    }
+    return Object.assign({}, out);
+  }
+
+  /* marcações de "sessão feita": chave = data ISO ou m1, m2…, valor = {v:boolean, t:number}. */
+  function sanitizeDone(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    let n = 0;
+    for (const [k, v] of Object.entries(raw)) {
+      if (BAD_KEYS.has(k) || !(ISO.test(k) || /^m\d{1,3}$/.test(k)) || !v || typeof v !== 'object') continue;
+      if (++n > LIMITS.done) break;
+      out[k] = { v: v.v === true, t: Number.isFinite(Number(v.t)) ? Number(v.t) : 0 };
+    }
+    return out;
+  }
+
+  /* data de início do programa: só ISO válida. */
+  function sanitizeProgram(p) {
+    if (!p || typeof p !== 'object' || !ISO.test(String(p.start || ''))) return null;
+    const d = new Date(p.start + 'T00:00:00Z');
+    if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== p.start) return null;
+    return { start: p.start, t: Number.isFinite(Number(p.t)) ? Number(p.t) : 0 };
+  }
+
+  return { LIMITS, safeParse, csvCell, sanitizeMetrics, sanitizeDone, sanitizeProgram };
+});

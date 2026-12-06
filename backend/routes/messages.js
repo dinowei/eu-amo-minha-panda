@@ -11,7 +11,7 @@ router.get('/', protect, async (req, res) => {
       .limit(500);
     res.json(messages);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    { console.error(err.message); res.status(500).json({ error: 'Erro interno' }); }
   }
 });
 
@@ -24,7 +24,7 @@ router.get('/unread', protect, async (req, res) => {
     });
     res.json({ count });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    { console.error(err.message); res.status(500).json({ error: 'Erro interno' }); }
   }
 });
 
@@ -37,7 +37,7 @@ router.put('/read-all', protect, async (req, res) => {
     );
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    { console.error(err.message); res.status(500).json({ error: 'Erro interno' }); }
   }
 });
 

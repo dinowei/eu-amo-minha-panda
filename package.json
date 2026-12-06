@@ -1,0 +1,7 @@
+{
+  "name": "projeto-atlas",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/security.test.js"
+  }
+}
