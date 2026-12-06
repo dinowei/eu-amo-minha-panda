@@ -19,7 +19,7 @@ const io = new Server(server, {
 
 // ── Middlewares ────────────────────────────────────────────
 app.use(cors(corsOptions));
-app.use(express.json());
+app.use(express.json({ limit: '8mb' }));
 app.use('/uploads', express.static('uploads')); // fotos salvas
 
 // ── Banco de dados ─────────────────────────────────────────
@@ -29,8 +29,11 @@ connectDB();
 app.use('/api/auth',     require('./routes/auth'));
 app.use('/api/messages', require('./routes/messages'));
 app.use('/api/photos',   require('./routes/photos'));
+app.use('/api/atlas',    require('./routes/atlas'));
 
+app.set('trust proxy', 1);
 app.get('/', (req, res) => res.json({ status: 'Panda API online 🐼' }));
+app.get('/health', (req, res) => res.json({ ok: true }));
 
 // ── Socket.io: Chat em tempo real ──────────────────────────
 const jwt = require('jsonwebtoken');

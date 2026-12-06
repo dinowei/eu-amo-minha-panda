@@ -58,65 +58,77 @@ function loadLocal(){
 function normalizeState(s){
   return { entries:(Array.isArray(s.entries)?s.entries:[]).map(sanitizeEntry).filter(Boolean),
     metrics:(s.metrics && typeof s.metrics==='object') ? s.metrics : {},
-    deleted:Array.isArray(s.deleted) ? s.deleted.slice(-2000) : [], lastBackup:s.lastBackup||null,
+    deleted:Array.isArray(s.deleted) ? s.deleted.slice(-3000) : [], lastBackup:s.lastBackup||null,
     program:(s.program && /^\d{4}-\d{2}-\d{2}$/.test(s.program.start||'')) ? s.program : null,
-    done:(s.done && typeof s.done==='object') ? s.done : {} };
+    done:(s.done && typeof s.done==='object') ? s.done : {},
+    meals:(Array.isArray(s.meals)?s.meals:[]).map(sanitizeMeal).filter(Boolean),
+    nutri:(s.nutri && typeof s.nutri==='object' && s.nutri.goals) ? s.nutri : null,
+    water:(s.water && typeof s.water==='object') ? s.water : {} };
+}
+const n0 = (v,max) => { const n=Number(v); return Number.isFinite(n) && n>=0 ? Math.min(n,max) : 0; };
+function sanitizeMeal(m){
+  if(!m || typeof m!=='object' || !m.id || !/^\d{4}-\d{2}-\d{2}$/.test(m.date||'') || !Array.isArray(m.items)) return null;
+  const items = m.items.slice(0,30).map(it=>({ nome:String(it.nome||'Alimento').slice(0,60), gramas:n0(it.gramas,5000), fonte:['tabela','ia','manual'].includes(it.fonte)?it.fonte:'manual',
+    confianca: it.confianca===undefined ? 1 : n0(it.confianca,1), custom: !!it.custom,
+    por100g:{ kcal:n0(it.por100g&&it.por100g.kcal,950), proteina:n0(it.por100g&&it.por100g.proteina,100), carbo:n0(it.por100g&&it.por100g.carbo,100), gordura:n0(it.por100g&&it.por100g.gordura,100), fibra:n0(it.por100g&&it.por100g.fibra,60) } }));
+  const created = Number(m.createdAt)||Date.now();
+  return { id:String(m.id), date:m.date, time:/^\d{2}:\d{2}$/.test(m.time||'')?m.time:'12:00', type:String(m.type||'Refeição').slice(0,30), items,
+    thumb: typeof m.thumb==='string' && m.thumb.startsWith('data:image/') && m.thumb.length<40000 ? m.thumb : '',
+    note:String(m.note||'').slice(0,400), source:['foto','texto','manual'].includes(m.source)?m.source:'manual', model:String(m.model||'').slice(0,80),
+    createdAt:created, updatedAt:Number(m.updatedAt)||created };
 }
 function saveLocal(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); localOK = true; }catch{ localOK = false; } }
-function commit(years){ saveLocal(); cloud.queue(years); render(); }
+function commit(){ saveLocal(); sync.queue(); render(); }
 
-/* ---------- nuvem (quando aberto como artifact no Claude) ---------- */
-const cloud = {
-  db:null, uid:null, ready:false, busy:false, dirty:new Set(), metaDirty:false, timer:null, error:false,
+/* ---------- servidor ATLAS: IA + sincronização ---------- */
+const CFG_KEY = 'atlas_cfg', DEFAULT_URL = 'https://panda-backend-w02i.onrender.com';
+let cfg = loadCfg();
+function loadCfg(){ try{ return { url:DEFAULT_URL, code:'', sync:true, ...JSON.parse(localStorage.getItem(CFG_KEY)||'{}') }; }catch{ return { url:DEFAULT_URL, code:'', sync:true }; } }
+function saveCfg(){ try{ localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }catch{} }
+async function api(path, opts={}, timeout=30000){
+  const ctrl = new AbortController(), timer = setTimeout(()=>ctrl.abort(), timeout);
+  try{
+    const r = await fetch(String(cfg.url||DEFAULT_URL).replace(/\/+$/,'') + path, { ...opts, signal:ctrl.signal,
+      headers:{ 'Content-Type':'application/json', 'x-atlas-key':cfg.code, ...(opts.headers||{}) } });
+    const body = await r.json().catch(()=>({}));
+    if(!r.ok) throw Object.assign(new Error(body.error || `Erro ${r.status} no servidor.`), { status:r.status });
+    return body;
+  }catch(e){
+    if(e.name==='AbortError') throw Object.assign(new Error('O servidor demorou demais para responder.'), { timeout:true });
+    if(e instanceof TypeError) throw new Error('Sem conexão com o servidor.');
+    throw e;
+  }finally{ clearTimeout(timer); }
+}
+const sync = {
+  ready:false, busy:false, pending:false, timer:null,
+  enabled(){ return !!(cfg.code && cfg.sync); },
   async init(){
-    if(!(window.claude && typeof window.claude.use==='function')) return;
-    try{
-      const [db,user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
-      if(!db || !user) return;
-      const id = await user.id(); if(!id) return;
-      this.db = db; this.uid = id; setPill('sync');
-      const snap = await Promise.race([db.collection('data/users/'+id).get(), new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),12000))]);
-      const remote = { entries:[], metrics:{}, deleted:[], lastBackup:null, program:null, done:{} };
-      snap.docs.forEach(d => { const b = d.data()||{};
-        if(d.id==='atlas-meta'){ remote.metrics=b.metrics||{}; remote.deleted=b.deleted||[]; remote.lastBackup=b.lastBackup||null; remote.program=b.program||null; remote.done=b.done||{}; }
-        else if(d.id.startsWith('atlas-y')) remote.entries.push(...(b.entries||[])); });
-      const before = JSON.stringify(state);
-      state = mergeStates(state, normalizeState(remote));
-      this.ready = true;
-      saveLocal(); render();
-      // envia tudo o que for diferente da nuvem
-      const yearsLocal = new Set(state.entries.map(e=>e.date.slice(0,4)));
-      snap.docs.forEach(d=>{ if(d.id.startsWith('atlas-y')) yearsLocal.add(d.id.slice(7)); });
-      const remoteNorm = JSON.stringify(mergeStates(normalizeState(remote), normalizeState({})));
-      if(JSON.stringify(state)!==remoteNorm || before!==JSON.stringify(state)) this.queue([...yearsLocal], true);
-      else setPill('cloud');
-    }catch(err){ this.error = true; setPill('local'); }
+    this.ready = false;
+    if(!this.enabled()){ setPill(localOK?'local':'nostore'); return; }
+    setPill('sync');
+    try{ await this.pullPush(true); this.ready = true; }catch(e){ setPill('cloudErr', e.message); }
   },
-  queue(years, meta=true){
-    if(!this.ready) return;
-    (years||[]).forEach(y=>this.dirty.add(y)); if(meta) this.metaDirty = true;
-    setPill('sync'); clearTimeout(this.timer); this.timer = setTimeout(()=>this.flush(), 700);
-  },
+  queue(){ if(!this.enabled() || !this.ready) return; setPill('sync'); clearTimeout(this.timer); this.timer = setTimeout(()=>this.flush(), 1500); },
   async flush(){
-    if(this.busy){ clearTimeout(this.timer); this.timer=setTimeout(()=>this.flush(),400); return; }
+    if(this.busy){ this.pending = true; return; }
     this.busy = true;
-    try{
-      const col = this.db.collection('data/users/'+this.uid);
-      const years = [...this.dirty]; this.dirty.clear();
-      for(const y of years){
-        const list = state.entries.filter(e=>e.date.slice(0,4)===y);
-        await withRetry(()=> list.length ? col.doc('atlas-y'+y).set({entries:list, updatedAt:Date.now()}) : col.doc('atlas-y'+y).delete());
-      }
-      if(this.metaDirty){ this.metaDirty=false;
-        await withRetry(()=>col.doc('atlas-meta').set({metrics:state.metrics, deleted:state.deleted.slice(-2000), lastBackup:state.lastBackup, program:state.program, done:state.done, updatedAt:Date.now()})); }
-      setPill(this.dirty.size||this.metaDirty ? 'sync' : 'cloud');
-    }catch(err){
-      setPill('cloudErr');
-      if(err && err.code==='quota_exceeded') toast('Limite de armazenamento na nuvem atingido. Baixe um backup.');
-    }finally{ this.busy=false; }
+    try{ await this.pullPush(false); }catch(e){ setPill('cloudErr', e.message); }
+    finally{ this.busy = false; if(this.pending){ this.pending = false; this.queue(); } }
+  },
+  // puxa, mescla e devolve: dois aparelhos editando não apagam o trabalho um do outro
+  async pullPush(first){
+    const r = await api('/api/atlas/sync', {}, first ? 75000 : 30000);
+    const before = JSON.stringify(state);
+    const remote = r.data ? normalizeState(r.data) : null;
+    if(remote) state = mergeStates(state, remote);
+    const after = JSON.stringify(state);
+    if(after !== before){ saveLocal(); render(); }
+    if(!remote || JSON.stringify(mergeStates(remote, normalizeState({}))) !== after)
+      await api('/api/atlas/sync', { method:'PUT', body:JSON.stringify({ data:state }) }, 30000);
+    setPill('cloud');
   }
 };
-async function withRetry(fn){ try{ return await fn(); }catch(e){ if(e && e.code==='unavailable'){ await new Promise(r=>setTimeout(r,600+Math.random()*600)); return fn(); } throw e; } }
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible' && sync.ready) sync.flush(); });
 function mergeStates(a,b){
   const deleted = [...new Set([...(a.deleted||[]),...(b.deleted||[])])];
   const del = new Set(deleted); const map = new Map();
@@ -125,17 +137,21 @@ function mergeStates(a,b){
   const lb = [a.lastBackup,b.lastBackup].filter(Boolean).sort().at(-1)||null;
   const done = {...(b.done||{})}; Object.entries(a.done||{}).forEach(([k,v])=>{ const o=done[k]; if(!o || (v.t||0)>=(o.t||0)) done[k]=v; });
   const program = !a.program ? b.program||null : !b.program ? a.program : ((a.program.t||0)>=(b.program.t||0) ? a.program : b.program);
-  return { entries:[...map.values()], metrics, deleted:deleted.slice(-2000), lastBackup:lb, program, done };
+  const mm = new Map();
+  [...(a.meals||[]),...(b.meals||[])].forEach(m=>{ if(del.has(m.id)) return; const cur=mm.get(m.id); if(!cur || (m.updatedAt||0)>(cur.updatedAt||0)) mm.set(m.id,m); });
+  const nutri = !a.nutri ? b.nutri||null : !b.nutri ? a.nutri : ((a.nutri.t||0)>=(b.nutri.t||0) ? a.nutri : b.nutri);
+  const water = {...(b.water||{})}; Object.entries(a.water||{}).forEach(([k,v])=>{ const o=water[k]; if(!o || (v.t||0)>=(o.t||0)) water[k]=v; });
+  return { entries:[...map.values()], metrics, deleted:deleted.slice(-3000), lastBackup:lb, program, done, meals:[...mm.values()], nutri, water };
 }
-function setPill(mode){
+function setPill(mode, msg){
   const p = $('syncPill'); p.className = 'pill';
-  const txt = { local:'● Salvo neste aparelho', sync:'↻ Sincronizando…', cloud:'☁︎ Sincronizado na nuvem', cloudErr:'⚠︎ Falha ao sincronizar — salvo no aparelho', nostore:'⚠︎ Armazenamento indisponível' }[mode];
+  const txt = { local:'● Salvo neste aparelho', sync:'↻ Sincronizando…', cloud:'☁︎ Sincronizado', cloudErr:'⚠︎ Sem sincronizar — salvo no aparelho', nostore:'⚠︎ Armazenamento indisponível' }[mode];
   if(mode==='cloud'||mode==='sync') p.classList.add('cloud');
   if(mode==='cloudErr'||mode==='nostore') p.classList.add('warn');
-  p.textContent = txt;
-  $('storageText').innerHTML = cloud.ready
-    ? 'Seus dados ficam <b>na sua conta Claude</b> (privados, só você vê) e também em cópia neste aparelho. Abrindo esta página em outro celular ou computador logado, tudo aparece lá. Mesmo assim, um backup de vez em quando é boa prática.'
-    : 'Seus dados ficam <b>no navegador deste aparelho</b>. Limpar os dados do navegador apaga tudo — baixe um backup periodicamente. Para levar o diário a outro celular ou computador, baixe o backup aqui e use <b>Importar</b> lá.';
+  p.textContent = txt; p.title = msg || '';
+  $('storageText').innerHTML = sync.enabled()
+    ? 'Seus dados ficam <b>neste aparelho e no servidor ATLAS</b> (MongoDB, protegido pelo seu código). Abra o site em outro celular ou computador, digite o mesmo código e tudo aparece lá. Um backup de vez em quando continua sendo boa prática.'
+    : 'Seus dados ficam <b>no navegador deste aparelho</b>. Limpar os dados do navegador apaga tudo — baixe um backup periodicamente, ou conecte ao servidor ATLAS no painel ao lado para sincronizar entre aparelhos.';
 }
 
 /* ---------- cálculos ---------- */
@@ -144,7 +160,7 @@ function metaOf(k, sample){
   const dir = m.direction || DEFAULT_DIR[k] || (sample && sample.category==='Corpo' ? 'neutral' : 'up');
   return { direction:dir, goal: (m.goal===0||m.goal) ? Number(m.goal) : null };
 }
-function setMeta(k, patch){ state.metrics[k] = {...(state.metrics[k]||{}), ...patch, updatedAt:Date.now()}; commit([]); }
+function setMeta(k, patch){ state.metrics[k] = {...(state.metrics[k]||{}), ...patch, updatedAt:Date.now()}; commit(); }
 function groups(){
   const map = new Map();
   for(const e of state.entries){ const k=keyOf(e.name,e.unit); if(!map.has(k)) map.set(k,{key:k,arr:[]}); map.get(k).arr.push(e); }
@@ -304,7 +320,7 @@ const MISSIONS = [
 let weekOffset = 0, selDate = null;
 function startDefault(){ const t=todayISO(), dow=new Date(ts(t)).getUTCDay(); return dow===1 ? t : (dow===0||dow===6) ? addDays(mondayOf(t),7) : mondayOf(t); }
 function isDone(k){ return !!(state.done[k] && state.done[k].v); }
-function toggleDone(k){ state.done[k] = {v:!isDone(k), t:Date.now()}; commit([]); }
+function toggleDone(k){ state.done[k] = {v:!isDone(k), t:Date.now()}; commit(); }
 function exRow(it, dateIso){
   let last='';
   if(it.log && it.unit){ const g=groups().get(keyOf(it.name,it.unit)); if(g) last=`${ico('i-history')}último: ${fmt(g.last.value)} ${esc(unitLabel(it.unit))} · ${fmtShort(g.last.date)}`; }
@@ -429,7 +445,7 @@ function renderPlan(){
   else { $('pPhaseTag').textContent=`Fase ${ph.n} · ${ph.name}`; $('pWeekTitle').textContent=`Semana ${w}${ph.to!==Infinity?` de ${ph.to}`:''} · ${fmtShort(wkStart)} a ${fmtShort(addDays(wkStart,6))}`; $('pPhaseGoal').textContent=ph.goal; }
   const pct = Math.max(0,Math.min(100,(w-1+ (weekOffset===0 ? ((new Date(ts(today)).getUTCDay()+6)%7+1)/7 : 1))/12*100));
   $('pProgBar').style.width = (w<1?0:pct).toFixed(0)+'%';
-  $('pProgTxt').textContent = w<1 ? '' : w<=12 ? `Ciclo base: ${pct.toFixed(0)}%` : 'Ciclo base concluído 💪';
+  $('pProgTxt').textContent = w<1 ? '' : w<=12 ? `Ciclo base: ${pct.toFixed(0)}%` : 'Ciclo base concluído';
   const doneCount = PLANNED.filter(d=>isDone(addDays(wkStart,(d+6)%7))).length;
   $('pAdh').textContent = `${doneCount}/5 sessões na semana`;
   // pastas 3D da semana
@@ -466,15 +482,309 @@ function renderPlan(){
   $('mDone').className = 'btn small dark' + (isDone('m'+mi) ? ' on' : '');
   if(document.activeElement!==$('startEdit')) $('startEdit').value = state.program.start;
 }
-$('startBtn').addEventListener('click', ()=>{ const v=$('startDate').value||startDefault(); state.program={start:v,t:Date.now()}; weekOffset=0; selDate=null; commit([]); toast('Programa ATLAS iniciado. Bora.'); });
-$('startEditBtn').addEventListener('click', ()=>{ const v=$('startEdit').value; if(!v) return; state.program={start:v,t:Date.now()}; weekOffset=0; selDate=null; commit([]); toast('Início do programa atualizado.'); });
+$('startBtn').addEventListener('click', ()=>{ const v=$('startDate').value||startDefault(); state.program={start:v,t:Date.now()}; weekOffset=0; selDate=null; commit(); toast('Programa ATLAS iniciado. Bora.'); });
+$('startEditBtn').addEventListener('click', ()=>{ const v=$('startEdit').value; if(!v) return; state.program={start:v,t:Date.now()}; weekOffset=0; selDate=null; commit(); toast('Início do programa atualizado.'); });
 $('wkPrev').addEventListener('click', ()=>{ weekOffset--; selDate=null; renderPlan(); });
 $('wkNext').addEventListener('click', ()=>{ weekOffset++; selDate=null; renderPlan(); });
 $('wkToday').addEventListener('click', ()=>{ weekOffset=0; selDate=null; renderPlan(); });
 bindDeck($('weekStrip'), i=>{ const f=$('weekStrip').children[i]; if(f){ selDate=f.dataset.key; renderPlan(); } });
 $('weekStrip').addEventListener('folder-open', ()=>{ $('sessionCard').scrollIntoView({behavior:reduceMotion?'auto':'smooth', block:'start'}); });
 $('doneBtn').addEventListener('click', ()=>{ const was=isDone(selDate); toggleDone(selDate); if(!was) toast('Sessão concluída. Mais um tijolo no ATLAS.'); });
-$('mDone').addEventListener('click', e=>{ const k=e.currentTarget.dataset.m; const was=isDone(k); toggleDone(k); if(!was) toast('Missão cumprida! 🎖️'); });
+$('mDone').addEventListener('click', e=>{ const k=e.currentTarget.dataset.m; const was=isDone(k); toggleDone(k); if(!was) toast('Missão cumprida.'); });
+
+/* ---------- nutrição (IA Nemotron + metas) ---------- */
+const FOODS = window.ATLAS_FOODS || {};
+const FOOD_LIST = Object.entries(FOODS).map(([ref,v])=>({ref, nome:v[0], por100g:{kcal:v[1],proteina:v[2],carbo:v[3],gordura:v[4],fibra:v[5]}}));
+const MACROS = [['proteina','Proteína','p','#7cf3a9'],['carbo','Carboidrato','c','#83b9f4'],['gordura','Gordura','f','#ffd166'],['fibra','Fibra','fiber','#c9cfca']];
+const RING = 2*Math.PI*84;
+const ri = n => Math.round(Number(n)||0);
+const r1n = n => Math.round((Number(n)||0)*10)/10;
+function itemTotals(it){ const f=(Number(it.gramas)||0)/100, p=it.por100g||{}; return {kcal:(p.kcal||0)*f, proteina:(p.proteina||0)*f, carbo:(p.carbo||0)*f, gordura:(p.gordura||0)*f, fibra:(p.fibra||0)*f}; }
+function sumItems(items){ return items.reduce((t,it)=>{ const x=itemTotals(it); for(const k in t) t[k]+=x[k]; return t; }, {kcal:0,proteina:0,carbo:0,gordura:0,fibra:0}); }
+const dayMeals = d => state.meals.filter(m=>m.date===d).sort((a,b)=>a.time.localeCompare(b.time)||a.createdAt-b.createdAt);
+const dayTotals = d => sumItems(dayMeals(d).flatMap(m=>m.items));
+const nGoals = () => (state.nutri && state.nutri.goals) || null;
+const waterOf = d => (state.water[d] && state.water[d].ml) || 0;
+function latestWeight(){ const g=groups().get(keyOf('Peso corporal','kg')); return g ? g.last : null; }
+function mealTypeNow(){ const h=new Date().getHours(); return h<10?'Café da manhã':h<15?'Almoço':h<18?'Lanche':h<22?'Jantar':'Ceia'; }
+const nowHM = () => { const d=new Date(); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); };
+function findFood(name){
+  const q = norm(name).toLocaleLowerCase('pt-BR'); if(!q) return null;
+  return FOOD_LIST.find(f=>f.nome.toLocaleLowerCase('pt-BR')===q) || FOOD_LIST.find(f=>f.nome.toLocaleLowerCase('pt-BR').startsWith(q)) || FOOD_LIST.find(f=>f.nome.toLocaleLowerCase('pt-BR').includes(q)) || null;
+}
+let ntDate = null;
+
+function renderNutri(){
+  const today = todayISO(); if(!ntDate || ntDate>today) ntDate = today;
+  const d = ntDate, G = nGoals(), T = dayTotals(d), meals = dayMeals(d);
+  const dow = new Date(ts(d)).getUTCDay();
+  $('ntTitle').textContent = d===today ? 'Hoje' : d===addDays(today,-1) ? 'Ontem' : `${DOW_LONG[dow]}, ${fmtShort(d)}`;
+  $('ntNext').disabled = d>=today;
+  // anel de calorias
+  const pct = G && G.kcal ? T.kcal/G.kcal : 0;
+  const arc = $('ntRingArc'); arc.style.strokeDashoffset = (RING*(1-Math.min(1,pct))).toFixed(1);
+  arc.classList.toggle('over', pct>1.1);
+  countTo($('ntKcal'), T.kcal);
+  $('ntKcalGoal').textContent = G && G.kcal ? `de ${fmt(ri(G.kcal))} kcal` : 'kcal';
+  const left = G && G.kcal ? ri(G.kcal - T.kcal) : null;
+  $('ntKcalLeft').textContent = left===null ? 'defina a meta' : left>=0 ? `faltam ${fmt(left)}` : `${fmt(-left)} acima`;
+  $('ntKcalLeft').className = left!==null && left<0 && -left>G.kcal*0.1 ? 'over' : '';
+  $('ntMacros').innerHTML = MACROS.map(([k,label,gk,color])=>{
+    const v=T[k], goal=G?Number(G[gk])||0:0, w=goal?Math.min(100,v/goal*100):0;
+    return `<div class="ntm"><div class="ntm-top"><span><i style="background:${color}"></i>${label}</span><b>${fmt(ri(v))}${goal?` <em>/ ${fmt(ri(goal))} g</em>`:' g'}</b></div><div class="bar thin"><i style="width:${w.toFixed(0)}%;background:${color};box-shadow:none"></i></div></div>`;
+  }).join('');
+  // refeições
+  $('ntMeals').innerHTML = meals.length ? meals.map(m=>{
+    const t=sumItems(m.items);
+    return `<button type="button" class="meal" data-meal="${esc(m.id)}">
+      ${m.thumb?`<img src="${m.thumb}" alt="">`:`<span class="meal-ic">${ico(m.source==='foto'?'i-camera':m.source==='texto'?'i-text':'i-food')}</span>`}
+      <span class="meal-b"><span class="meal-t"><b>${esc(m.type)}</b><em>${esc(m.time)}</em></span>
+      <span class="meal-i">${esc(m.items.map(i=>i.nome).join(', ')||'—')}</span>
+      <span class="meal-m">P ${fmt(ri(t.proteina))} · C ${fmt(ri(t.carbo))} · G ${fmt(ri(t.gordura))}</span></span>
+      <span class="meal-k"><b>${fmt(ri(t.kcal))}</b><span>kcal</span></span></button>`;
+  }).join('') : `<div class="empty">${d===today?'Nenhuma refeição hoje ainda.<br>Fotografe o próximo prato — leva 10 segundos.':'Nada registrado neste dia.'}</div>`;
+  $('ntMealsHint').textContent = meals.length ? `${meals.length} ${meals.length===1?'refeição':'refeições'} · toque para corrigir as porções.` : 'As refeições do dia aparecem aqui.';
+  // água
+  const wl = waterOf(d); $('ntWater').textContent = fmt(r1n(wl/1000));
+  $('ntWaterGoal').textContent = G && G.water ? ` / ${fmt(r1n(G.water/1000))} L de água` : ' L de água';
+  // leitura do dia
+  renderInsight(d, T, G, meals);
+  // semana
+  renderWeek(d, G);
+  // metas
+  if(G){ $('ntGoalTitle').textContent = `${fmt(ri(G.kcal))} kcal por dia`;
+    $('ntGoalText').textContent = `Proteína ${ri(G.p)} g · Carboidrato ${ri(G.c)} g · Gordura ${ri(G.f)} g · Fibra ${ri(G.fiber)} g · Água ${fmt(r1n(G.water/1000))} L${state.nutri.profile&&state.nutri.profile.objName?` — objetivo: ${state.nutri.profile.objName.toLowerCase()}`:''}.`; }
+  else { $('ntGoalTitle').textContent='Defina suas metas'; $('ntGoalText').textContent='Calcule a partir do seu peso, altura e rotina de treino — leva 30 segundos.'; }
+  renderNutriMini();
+}
+function renderInsight(d, T, G, meals){
+  const today=todayISO(), hour=new Date().getHours(), tips=[];
+  let title;
+  if(state.program && d>=state.program.start){
+    const k=SCHEDULE[new Date(ts(d)).getUTCDay()];
+    if(k==='forcaA'||k==='forcaB') tips.push(`<b>Dia de ${KIND_NAME[k]}.</b> Proteína em todas as refeições e um carboidrato 1–2 h antes do treino (pão, arroz, banana).`);
+    else if(k==='rua'||k==='rua2') tips.push('<b>Dia de rua.</b> Hidrate bem antes e depois; se for treinar em jejum, deixe para sessões leves.');
+    else if(k==='trilha') tips.push('<b>Dia de trilha.</b> Leve 1,5 L de água e um lanche com carboidrato (banana, sanduíche) para sessões acima de 1 h.');
+  }
+  if(!G){ title='Defina suas metas'; tips.unshift('Sem meta, o número de calorias não diz muito. Toque em <b>Ajustar</b> no card de metas — usa seu peso do Painel.'); }
+  else if(!meals.length){ title = d===today ? 'Comece registrando uma refeição' : 'Dia sem registros'; }
+  else {
+    const pLeft = ri(G.p - T.proteina), kLeft = ri(G.kcal - T.kcal);
+    if(pLeft>15){ title = `Faltam ${pLeft} g de proteína`;
+      tips.unshift(`Para fechar: ${fmt(Math.min(250,Math.round(pLeft/0.32/10)*10))} g de peito de frango, ou ${Math.max(1,Math.round(pLeft/6.5))} ovos, ou 1 dose de whey (~24 g) + iogurte.`); }
+    else title = 'Proteína do dia batida';
+    if(kLeft>0) tips.push(`Ainda cabem <b>${fmt(kLeft)} kcal</b> hoje.`);
+    else if(-kLeft>G.kcal*0.1) tips.push(`Passou <b>${fmt(-kLeft)} kcal</b> da meta. Sem drama: um dia não define nada — o que conta é a média da semana.`);
+    if(d===today && hour>=17 && G.fiber && T.fibra < G.fiber*0.6) tips.push('Fibra baixa até agora: feijão, salada, fruta ou aveia resolvem.');
+  }
+  if(d===today && G && G.water && hour>=15 && waterOf(d) < G.water*0.5) tips.push(`Água abaixo da metade da meta (${fmt(r1n(waterOf(d)/1000))} de ${fmt(r1n(G.water/1000))} L).`);
+  $('ntInsTitle').textContent = title;
+  $('ntInsBody').innerHTML = tips.length ? `<ul class="ins">${tips.map(t=>`<li>${t}</li>`).join('')}</ul>` : '<p class="hint light">Use a câmera, a galeria, uma descrição ou a tabela de alimentos.</p>';
+}
+function renderWeek(end, G){
+  const days=[...Array(7)].map((_,i)=>addDays(end,i-6));
+  const data=days.map(d=>({d, t:dayTotals(d), n:dayMeals(d).length}));
+  const max=Math.max(G?G.kcal*1.3:0, ...data.map(x=>x.t.kcal), 500);
+  const W=420,H=150,B=22,bw=34,gap=(W-7*bw)/8;
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Calorias nos últimos 7 dias">`;
+  if(G && G.kcal){ const gy=H-B-(G.kcal/max)*(H-B-12); s+=`<line x1="0" x2="${W}" y1="${gy}" y2="${gy}" stroke="#ffd166" stroke-dasharray="5 4" stroke-width="1.2"/><text x="${W-2}" y="${gy-4}" text-anchor="end" fill="#ffd166" font-size="10" font-weight="600">meta</text>`; }
+  data.forEach((x,i)=>{ const h=Math.max(x.n?3:0,(x.t.kcal/max)*(H-B-12)), X=gap+i*(bw+gap), Y=H-B-h;
+    const cls = !x.n ? 'empty' : G && G.kcal && Math.abs(x.t.kcal-G.kcal)<=G.kcal*0.1 ? 'ok' : G && x.t.kcal>G.kcal*1.1 ? 'over' : 'under';
+    s+=`<rect class="wb ${cls}${x.d===end?' sel':''}" x="${X}" y="${Y}" width="${bw}" height="${h}" rx="8"><title>${fmtDate(x.d)}: ${fmt(ri(x.t.kcal))} kcal</title></rect>`;
+    s+=`<text x="${X+bw/2}" y="${H-6}" text-anchor="middle" fill="${x.d===end?'#f2f5f2':'#8b928c'}" font-size="10" font-weight="600">${DOW[new Date(ts(x.d)).getUTCDay()]}</text>`; });
+  $('ntWeek').innerHTML = s+'</svg>';
+  const logged=data.filter(x=>x.n);
+  const avg=k=>logged.length?logged.reduce((a,x)=>a+x.t[k],0)/logged.length:0;
+  const onTarget = G ? logged.filter(x=>Math.abs(x.t.kcal-G.kcal)<=G.kcal*0.1 && x.t.proteina>=G.p*0.9).length : 0;
+  $('ntWeekStats').innerHTML = `<div><b>${fmt(ri(avg('kcal')))}</b><span>kcal/dia em média</span></div><div><b>${fmt(ri(avg('proteina')))} g</b><span>proteína/dia</span></div><div><b>${G?onTarget:'—'}</b><span>dias na meta</span></div><div><b>${logged.length}/7</b><span>dias registrados</span></div>`;
+}
+function renderNutriMini(){
+  const today=todayISO(), T=dayTotals(today), G=nGoals();
+  $('ntmKcal').textContent = fmt(ri(T.kcal));
+  $('ntmGoal').textContent = G ? `de ${fmt(ri(G.kcal))} kcal` : 'kcal hoje';
+  $('ntmBar').style.width = G && G.kcal ? Math.min(100,T.kcal/G.kcal*100).toFixed(0)+'%' : '0%';
+  $('ntmMacros').innerHTML = MACROS.slice(0,3).map(([k,l,gk])=>`<span><b>${fmt(ri(T[k]))}${G?`/${ri(G[gk])}`:''} g</b> ${l.toLowerCase()}</span>`).join('');
+}
+$('ntPrev').addEventListener('click', ()=>{ ntDate=addDays(ntDate||todayISO(),-1); renderNutri(); });
+$('ntNext').addEventListener('click', ()=>{ const n=addDays(ntDate||todayISO(),1); if(n<=todayISO()){ ntDate=n; renderNutri(); } });
+$('ntToday').addEventListener('click', ()=>{ ntDate=todayISO(); renderNutri(); });
+document.addEventListener('click', e=>{
+  const w=e.target.closest('[data-water]'); if(w){ const d=ntDate||todayISO(); state.water[d]={ml:Math.max(0,waterOf(d)+Number(w.dataset.water)), t:Date.now()}; commit(); return; }
+  const m=e.target.closest('[data-meal]'); if(m){ openMealEdit(m.dataset.meal); }
+});
+
+/* --- editor de refeição --- */
+let draft = null;
+function loadImage(file){ return new Promise((res,rej)=>{ const url=URL.createObjectURL(file), img=new Image(); img.onload=()=>{ res(img); setTimeout(()=>URL.revokeObjectURL(url),2000); }; img.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error('Não consegui abrir essa imagem.')); }; img.src=url; }); }
+function toJpeg(img, max, q, square){
+  const w=img.naturalWidth, h=img.naturalHeight; let sx=0, sy=0, sw=w, sh=h;
+  if(square){ const m=Math.min(w,h); sx=(w-m)/2; sy=(h-m)/2; sw=sh=m; }
+  const sc=Math.min(1, max/Math.max(sw,sh)), c=document.createElement('canvas');
+  c.width=Math.round(sw*sc); c.height=Math.round(sh*sc);
+  const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,sx,sy,sw,sh,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg', q);
+}
+function newDraft(extra){ return { id:null, date:ntDate||todayISO(), time:(ntDate&&ntDate!==todayISO())?'12:00':nowHM(), type:mealTypeNow(), items:[], thumb:'', image:'', note:'', model:'', source:'manual', ...extra }; }
+function openMealSheet(mode){
+  $('mlEyebrow').textContent = draft.id ? 'Editar refeição' : 'Nova refeição';
+  $('mlTitle').textContent = mode==='foto' ? 'Analisar foto' : mode==='texto' ? 'Descrever refeição' : draft.id ? draft.type : 'Montar refeição';
+  $('mlType').value = draft.type; $('mlDate').value = draft.date; $('mlDate').max = todayISO(); $('mlTime').value = draft.time;
+  $('mlTextLabel').textContent = mode==='texto' ? 'O que você comeu? Quantidades ajudam (ex.: "2 ovos mexidos, 1 pão francês com manteiga, café com leite")' : 'Ajude a IA (opcional): o que tem no prato, tamanho, preparo';
+  $('mlText').value = mode==='edit' ? '' : draft.text||'';
+  $('mlAiBox').classList.toggle('hidden', mode==='manual' || mode==='edit');
+  $('mlAnalyze').querySelector('span').textContent = draft.items.length ? 'Reanalisar com IA' : 'Analisar com IA';
+  $('mlDelete').classList.toggle('hidden', !draft.id);
+  setStatus(cfg.code ? '' : `A IA precisa do servidor conectado. <a href="#" data-goto="dados" data-close-meal-go>Conectar em Dados</a> — ou monte a refeição na mão abaixo.`, cfg.code?'':'warn');
+  renderDraft(); showOv('mealOv', true);
+}
+function setStatus(html, kind){ const el=$('mlStatus'); el.innerHTML=html||''; el.className='ml-status'+(kind?' '+kind:'')+(html?'':' hidden'); }
+function renderDraft(){
+  const img=$('mlImg'), src=draft.image||draft.thumb; img.classList.toggle('hidden', !src); img.classList.toggle('thumb', !draft.image); if(src) img.src=src;
+  $('mlItems').innerHTML = draft.items.length ? draft.items.map((it,i)=>{
+    const t=itemTotals(it), low = it.fonte==='ia' && it.confianca<0.5;
+    return `<div class="ml-item${low?' low':''}" data-i="${i}">
+      <div class="mi-main"><input class="mi-name" data-f="nome" value="${esc(it.nome)}" aria-label="Alimento" />
+        <span class="mi-src ${it.fonte}">${it.fonte==='tabela'?'tabela':it.fonte==='ia'?(low?'IA · confira':'IA'):'manual'}</span></div>
+      <div class="mi-g"><button type="button" class="mi-step" data-step="-10" aria-label="Menos 10 g">−</button><input type="number" inputmode="decimal" min="0" step="any" data-f="gramas" value="${ri(it.gramas)}" aria-label="Gramas" /><span>g</span><button type="button" class="mi-step" data-step="10" aria-label="Mais 10 g">+</button></div>
+      <div class="mi-m" data-m>${fmt(ri(t.kcal))} kcal · P ${fmt(r1n(t.proteina))} · C ${fmt(r1n(t.carbo))} · G ${fmt(r1n(t.gordura))}</div>
+      <button type="button" class="icon-btn sm mi-rm" data-rm="${i}" aria-label="Remover"><svg><use href="#i-trash"/></svg></button>
+      ${it.custom?`<div class="mi-custom">por 100 g: ${['kcal','proteina','carbo','gordura'].map(k=>`<label>${k==='kcal'?'kcal':k[0].toUpperCase()}<input type="number" inputmode="decimal" min="0" step="any" data-p="${k}" value="${it.por100g[k]||''}" /></label>`).join('')}</div>`:''}
+    </div>`; }).join('') : '<div class="empty small">Nenhum alimento ainda.</div>';
+  $('mlSource').textContent = draft.model ? `analisado por ${draft.model.split('/').pop()}` : '';
+  $('mlNote').textContent = draft.note || '';
+  updateDraftTotal();
+}
+function updateDraftTotal(){
+  const t=sumItems(draft.items);
+  $('mlTotal').innerHTML = `<div><b>${fmt(ri(t.kcal))}</b><span>kcal</span></div>${MACROS.map(([k,l])=>`<div><b>${fmt(r1n(t[k]))} g</b><span>${l}</span></div>`).join('')}`;
+}
+$('mlItems').addEventListener('input', e=>{
+  const row=e.target.closest('.ml-item'); if(!row) return; const it=draft.items[Number(row.dataset.i)]; if(!it) return;
+  if(e.target.dataset.f==='nome') it.nome=e.target.value.slice(0,60);
+  if(e.target.dataset.f==='gramas') it.gramas=Math.max(0,Number(e.target.value)||0);
+  if(e.target.dataset.p){ it.por100g[e.target.dataset.p]=Math.max(0,Number(e.target.value)||0); }
+  const t=itemTotals(it); row.querySelector('[data-m]').textContent=`${fmt(ri(t.kcal))} kcal · P ${fmt(r1n(t.proteina))} · C ${fmt(r1n(t.carbo))} · G ${fmt(r1n(t.gordura))}`;
+  if(e.target.dataset.f==='gramas' || e.target.dataset.p){ it.fonte = it.fonte==='ia' ? 'ia' : it.fonte; it.confianca = 1; }
+  updateDraftTotal();
+});
+$('mlItems').addEventListener('click', e=>{
+  const rm=e.target.closest('[data-rm]'); if(rm){ draft.items.splice(Number(rm.dataset.rm),1); renderDraft(); return; }
+  const st=e.target.closest('[data-step]'); if(st){ const row=st.closest('.ml-item'), it=draft.items[Number(row.dataset.i)]; it.gramas=Math.max(0,ri(it.gramas)+Number(st.dataset.step)); it.confianca=1; renderDraft(); }
+});
+$('mlAddItem').addEventListener('click', ()=>{
+  const name=norm($('mlNewName').value); if(!name){ $('mlNewName').focus(); return; }
+  const g=Number($('mlNewGrams').value)||100, f=findFood(name);
+  draft.items.push(f ? {nome:f.nome, gramas:g, por100g:{...f.por100g}, fonte:'tabela', confianca:1} : {nome:name, gramas:g, por100g:{kcal:0,proteina:0,carbo:0,gordura:0,fibra:0}, fonte:'manual', confianca:1, custom:true});
+  $('mlNewName').value=''; $('mlNewGrams').value=''; renderDraft();
+  if(!f) toast('Não está na tabela: preencha os valores por 100 g (rótulo ou app de nutrição).');
+});
+$('mlNewName').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); $('mlNewGrams').focus(); } });
+$('mlNewGrams').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); $('mlAddItem').click(); } });
+
+let analyzing = false;
+async function analyze(){
+  if(analyzing) return;
+  if(!cfg.code){ setStatus('Conecte o servidor em <a href="#" data-goto="dados" data-close-meal-go>Dados</a> para usar a IA.', 'warn'); return; }
+  const text=$('mlText').value.trim();
+  if(!draft.image && !text){ setStatus('Escreva o que você comeu para a IA calcular.', 'warn'); $('mlText').focus(); return; }
+  analyzing=true; $('mlAnalyze').disabled=true;
+  const t0=Date.now();
+  setStatus('<span class="spin"></span> Analisando com Nemotron…', 'busy');
+  const slow=setInterval(()=>{ const s=Math.round((Date.now()-t0)/1000);
+    setStatus(`<span class="spin"></span> ${s<12?'Analisando com Nemotron…':s<40?'Acordando o servidor gratuito (na primeira vez do dia pode levar até 1 min)…':'Quase lá — a IA está terminando…'} <em>${s}s</em>`, 'busy'); }, 1000);
+  try{
+    const r = await api('/api/atlas/nutrition/analyze', { method:'POST', body:JSON.stringify({ image:draft.image||undefined, text:text||undefined, meal:$('mlType').value }) }, 110000);
+    if(!r.itens || !r.itens.length){ setStatus(esc(r.observacoes||'Não reconheci alimentos. Tente outra foto ou descreva o prato.'), 'warn'); return; }
+    draft.items = r.itens.map(i=>({ nome:i.nome, gramas:i.gramas, por100g:i.por100g, fonte:i.fonte, confianca:i.confianca }));
+    draft.note = r.observacoes||''; draft.model = r.model||''; draft.source = draft.image ? 'foto' : 'texto';
+    setStatus(`${ico('i-check')} ${r.itens.length} ${r.itens.length===1?'alimento identificado':'alimentos identificados'}. Confira os gramas antes de salvar.`, 'ok');
+    $('mlAnalyze').querySelector('span').textContent='Reanalisar com IA';
+    renderDraft();
+  }catch(e){ setStatus(esc(e.message)+' Você pode tentar de novo ou montar a refeição na mão abaixo.', 'warn'); }
+  finally{ clearInterval(slow); analyzing=false; $('mlAnalyze').disabled=false; }
+}
+$('mlAnalyze').addEventListener('click', analyze);
+async function openMealFromFile(file){
+  if(!file) return;
+  try{
+    const img = await loadImage(file);
+    draft = newDraft({ image: toJpeg(img, 1024, 0.82), thumb: toJpeg(img, 160, 0.62, true), source:'foto' });
+    openMealSheet('foto');
+    if(cfg.code) analyze();
+  }catch(e){ toast(e.message); }
+}
+$('ntCam').addEventListener('change', e=>{ openMealFromFile(e.target.files[0]); e.target.value=''; });
+$('ntGal').addEventListener('change', e=>{ openMealFromFile(e.target.files[0]); e.target.value=''; });
+$('ntDescribe').addEventListener('click', ()=>{ draft=newDraft({source:'texto'}); openMealSheet('texto'); setTimeout(()=>$('mlText').focus(),250); });
+$('ntManual').addEventListener('click', ()=>{ draft=newDraft({source:'manual'}); openMealSheet('manual'); setTimeout(()=>$('mlNewName').focus(),250); });
+function openMealEdit(id){ const m=state.meals.find(x=>x.id===id); if(!m) return; draft={...JSON.parse(JSON.stringify(m)), image:''}; openMealSheet('edit'); }
+function closeMeal(){ showOv('mealOv', false); draft=null; }
+$('mealOv').addEventListener('click', e=>{ if(e.target===$('mealOv') || e.target.closest('[data-close-meal]')) closeMeal(); if(e.target.closest('[data-close-meal-go]')) closeMeal(); });
+$('mlSave').addEventListener('click', ()=>{
+  const items = draft.items.filter(it=>it.nome.trim() && it.gramas>0);
+  if(!items.length){ toast('Adicione pelo menos um alimento.'); return; }
+  const date=$('mlDate').value||todayISO(); if(date>todayISO()){ toast('A data não pode estar no futuro.'); return; }
+  const now=Date.now();
+  const meal = sanitizeMeal({ id:draft.id||uid(), date, time:$('mlTime').value||nowHM(), type:$('mlType').value, items, thumb:draft.thumb, note:draft.note, source:draft.source, model:draft.model, createdAt:draft.createdAt||now, updatedAt:now });
+  const editing = !!draft.id;
+  if(editing) state.meals = state.meals.map(m=>m.id===meal.id?meal:m); else state.meals.push(meal);
+  ntDate = date; closeMeal(); commit();
+  toast(`${editing?'Refeição atualizada':'Refeição salva'}: ${fmt(ri(sumItems(meal.items).kcal))} kcal.`);
+});
+$('mlDelete').addEventListener('click', async ()=>{
+  const id=draft.id; if(!id || !(await ask('Excluir refeição?','Você poderá desfazer logo em seguida.','Excluir'))) return;
+  const m=state.meals.find(x=>x.id===id); state.meals=state.meals.filter(x=>x.id!==id); state.deleted.push(id); closeMeal(); commit();
+  toast('Refeição excluída.', ()=>{ state.deleted=state.deleted.filter(x=>x!==id); state.meals.push({...m,updatedAt:Date.now()}); commit(); });
+});
+$('foodList').innerHTML = FOOD_LIST.map(f=>`<option value="${esc(f.nome)}"></option>`).join('');
+
+/* --- metas --- */
+function openGoals(){
+  const p=(state.nutri&&state.nutri.profile)||{}, G=nGoals(), w=latestWeight();
+  $('glSex').value=p.sex||'m'; $('glAge').value=p.age||''; $('glHeight').value=p.height||'';
+  $('glWeight').value = w ? w.value : (p.weight||'');
+  $('glAct').value=p.act||'1.55'; $('glObj').value=p.obj||'1'; $('glProt').value=p.prot||'1.8';
+  $('glWeightNote').textContent = w ? `Peso puxado do Painel: ${fmt(w.value)} kg em ${fmtDate(w.date)}.` : 'Dica: registre "Peso corporal" no Painel e ele entra aqui sozinho.';
+  [['glKcal','kcal'],['glP','p'],['glC','c'],['glF','f'],['glFiber','fiber'],['glWater','water']].forEach(([id,k])=>$(id).value = G ? ri(G[k]) : '');
+  showOv('goalsOv', true);
+}
+function calcGoals(){
+  const sex=$('glSex').value, age=Number($('glAge').value), h=Number($('glHeight').value), w=Number($('glWeight').value);
+  if(!(age>=14 && h>=120 && w>=30)){ toast('Preencha idade, altura e peso.'); return false; }
+  const bmr = 10*w + 6.25*h - 5*age + (sex==='m'?5:-161);
+  const kcal = Math.round(bmr*Number($('glAct').value)*Number($('glObj').value)/10)*10;
+  const p = Math.round(w*Number($('glProt').value));
+  const f = Math.round(Math.max(0.8*w, kcal*0.25/9));
+  const c = Math.max(0, Math.round((kcal - p*4 - f*9)/4));
+  $('glKcal').value=kcal; $('glP').value=p; $('glF').value=f; $('glC').value=c;
+  $('glFiber').value=Math.round(kcal/1000*14); $('glWater').value=Math.round(w*35/50)*50;
+  return true;
+}
+$('ntGoalsBtn').addEventListener('click', openGoals);
+$('glCalc').addEventListener('click', calcGoals);
+$('goalsOv').addEventListener('click', e=>{ if(e.target===$('goalsOv') || e.target.closest('[data-close-goals]')) showOv('goalsOv',false); });
+$('glSave').addEventListener('click', ()=>{
+  if(!$('glKcal').value && !calcGoals()) return;
+  const g={ kcal:Number($('glKcal').value)||0, p:Number($('glP').value)||0, c:Number($('glC').value)||0, f:Number($('glF').value)||0, fiber:Number($('glFiber').value)||0, water:Number($('glWater').value)||0 };
+  if(!g.kcal){ toast('Informe a meta de calorias.'); return; }
+  state.nutri = { goals:g, profile:{ sex:$('glSex').value, age:Number($('glAge').value)||'', height:Number($('glHeight').value)||'', weight:Number($('glWeight').value)||'', act:$('glAct').value, obj:$('glObj').value, objName:$('glObj').selectedOptions[0].textContent, prot:$('glProt').value }, t:Date.now() };
+  showOv('goalsOv', false); commit(); toast('Metas salvas.');
+});
+
+/* --- conexão com o servidor (aba Dados) --- */
+function fillCfg(){ $('cfgCode').value=cfg.code; $('cfgUrl').value=cfg.url; $('cfgSync').checked=cfg.sync!==false; }
+$('cfgSave').addEventListener('click', async ()=>{
+  cfg = { url:($('cfgUrl').value.trim()||DEFAULT_URL).replace(/\/+$/,''), code:$('cfgCode').value.trim(), sync:$('cfgSync').checked }; saveCfg();
+  if(!cfg.code){ $('cfgStatus').textContent='Digite o código de acesso.'; return; }
+  $('cfgStatus').textContent='Testando… o servidor gratuito pode levar até 1 minuto para acordar.'; $('cfgSave').disabled=true;
+  try{
+    const r = await api('/api/atlas/status', {}, 75000);
+    $('cfgStatus').innerHTML = `Conectado. IA: <b>${r.ai?`ativa (${esc((r.models||[])[0]||'')})`:'falta NVIDIA_API_KEY no servidor'}</b> · Sincronização: <b>${!cfg.sync?'desligada neste aparelho':r.sync?'ativa':'banco indisponível'}</b>.`;
+    await sync.init();
+  }catch(e){ $('cfgStatus').textContent = (e.status===401?'Código de acesso incorreto.':e.message); setPill(localOK?'local':'nostore'); }
+  finally{ $('cfgSave').disabled=false; }
+});
+$('cfgForget').addEventListener('click', ()=>{ cfg={url:DEFAULT_URL, code:'', sync:true}; saveCfg(); fillCfg(); sync.ready=false; setPill(localOK?'local':'nostore'); $('cfgStatus').textContent='Este aparelho foi desconectado. Os dados continuam salvos aqui.'; });
 
 /* ---------- render ---------- */
 let areaFilter = '', histFilter = '', histSearch = '', openKey = null;
@@ -522,9 +832,9 @@ function render(){
   $('staleWrap').classList.toggle('hidden', !stale.length);
   $('staleList').innerHTML = stale.slice(0,6).map(g=>`<li><span><b>${esc(g.name)}</b> <span class="muted">· ${agoText(daysAgo(g.last.date))}</span></span><button class="btn secondary small" data-quick="${encodeURIComponent(g.key)}">Medir</button></li>`).join('');
   const bd = state.lastBackup ? daysAgo(state.lastBackup.slice(0,10)) : null;
-  const nag = !cloud.ready && state.entries.length>=5 && (bd===null || bd>30);
+  const nag = !sync.ready && state.entries.length>=5 && (bd===null || bd>30);
   $('backupNag').classList.toggle('hidden', !nag);
-  $('backupNag').innerHTML = nag ? `💾 ${bd===null?'Você ainda não fez nenhum backup.':`Último backup ${agoText(bd)}.`} <a href="#" data-goto="dados" style="color:var(--green)">Fazer agora</a>` : '';
+  $('backupNag').innerHTML = nag ? `${ico('i-download','ic-inline')} ${bd===null?'Você ainda não fez nenhum backup.':`Último backup ${agoText(bd)}.`} <a href="#" data-goto="dados" style="color:var(--green)">Fazer agora</a>` : '';
   $('reviewPanel').classList.toggle('hidden', !state.entries.length);
 
   // chips + pastas 3D de área
@@ -538,7 +848,7 @@ function render(){
     .sort((a,b)=>AREAS.indexOf(a.category)-AREAS.indexOf(b.category) || a.name.localeCompare(b.name,'pt-BR'));
   $('metricList').innerHTML = shown.length ? shown.map(g=>{
     const d=g.last.value-g.first.value, q=quality(d,g.meta.direction), gp=goalProgress(g), dd=daysAgo(g.last.date);
-    const pr = g.prIds.has(g.last.id) ? '<span class="badge">🏆 recorde</span>' : dd>30 ? '<span class="badge stale">parado</span>' : '';
+    const pr = g.prIds.has(g.last.id) ? `<span class="badge">${ico('i-trophy')}recorde</span>` : dd>30 ? '<span class="badge stale">parado</span>' : '';
     return `<article class="card" data-open="${encodeURIComponent(g.key)}" tabindex="0">
       <div class="top"><div style="min-width:0"><div class="mname">${esc(g.name)}</div>
         <div class="meta"><span class="tag">${esc(g.category)}</span> · ${g.arr.length} ${g.arr.length>1?'medições':'medição'}</div></div>
@@ -570,7 +880,7 @@ function render(){
     const m=e.date.slice(0,7); if(m!==curM){ curM=m; html+=`<div class="month">${monthName(m)}</div>`; }
     const g=map.get(keyOf(e.name,e.unit)); const pr = g && g.prIds.has(e.id);
     const det=[e.sets?`${e.sets} séries`:'', e.reps?`${e.reps} rep.`:'', e.notes].filter(Boolean).join(' · ');
-    html+=`<div class="hrow"><div class="l"><div class="t">${pr?'🏆 ':''}${esc(e.name)}</div><div class="s">${fmtDate(e.date)} · ${esc(e.category)}${det?' · '+esc(det):''}</div></div>
+    html+=`<div class="hrow"><div class="l"><div class="t">${pr?ico('i-trophy','tro'):''}${esc(e.name)}</div><div class="s">${fmtDate(e.date)} · ${esc(e.category)}${det?' · '+esc(det):''}</div></div>
       <div class="r"><div class="val">${fmt(e.value)} ${esc(unitLabel(e.unit))}</div><div class="acts"><button class="btn secondary small" data-edit="${esc(e.id)}">Editar</button><button class="btn danger small" data-del="${esc(e.id)}">Excluir</button></div></div></div>`;
   });
   $('historyList').innerHTML = html || `<div class="empty">${state.entries.length?'Nada encontrado com esse filtro.':'Nenhum registro ainda.'}</div>`;
@@ -578,9 +888,10 @@ function render(){
   countTo($('dsEntries'), state.entries.length); countTo($('dsMetrics'), gs.length);
   try{ $('dsSize').textContent = (new Blob([JSON.stringify(state)]).size/1024).toFixed(1).replace('.',','); }catch{}
   $('lastBackupText').textContent = state.lastBackup ? `Último backup baixado/copiado: ${fmtDate(state.lastBackup.slice(0,10))} (${agoText(daysAgo(state.lastBackup.slice(0,10)))}).` : 'Nenhum backup feito ainda.';
-  if(!localOK && !cloud.ready) setPill('nostore');
+  if(!localOK && !sync.ready) setPill('nostore');
   if(openKey) renderDetail(map);
   renderPlan();
+  renderNutri();
   updateCtx();
 }
 
@@ -610,7 +921,7 @@ function renderDetail(map){
   if(document.activeElement!==$('dGoal')) $('dGoal').value = g.meta.goal===null ? '' : g.meta.goal;
   $('dList').innerHTML = g.arr.slice().reverse().map(e=>{
     const det=[e.sets?`${e.sets}×${e.reps||'?'}`:'', e.notes].filter(Boolean).join(' · ');
-    return `<div class="hrow"><div class="l"><div class="t">${g.prIds.has(e.id)?'🏆 ':''}${fmt(e.value)} ${esc(unitLabel(e.unit))}</div><div class="s">${fmtDate(e.date)}${det?' · '+esc(det):''}</div></div>
+    return `<div class="hrow"><div class="l"><div class="t">${g.prIds.has(e.id)?ico('i-trophy','tro'):''}${fmt(e.value)} ${esc(unitLabel(e.unit))}</div><div class="s">${fmtDate(e.date)}${det?' · '+esc(det):''}</div></div>
     <div class="r"><div class="acts" style="margin:0"><button class="btn secondary small" data-edit="${esc(e.id)}">Editar</button><button class="btn danger small" data-del="${esc(e.id)}">Excluir</button></div></div></div>`;
   }).join('');
 }
@@ -645,12 +956,12 @@ function updateCtx(){
   const name=$('name').value, unit=currentUnit(); const el=$('ctxLine');
   if(!name.trim() || !unit){ el.textContent=''; return; }
   const g = groups().get(keyOf(name,unit));
-  if(!g){ el.innerHTML = state.entries.length ? '✨ Indicador novo — esta será a linha de base.' : ''; return; }
+  if(!g){ el.innerHTML = state.entries.length ? 'Indicador novo — esta será a linha de base.' : ''; return; }
   const v=Number($('value').value);
   let extra='';
   if($('value').value!=='' && Number.isFinite(v) && g.meta.direction!=='neutral' && !editingId){
     const better = g.meta.direction==='up' ? v>g.best : v<g.best;
-    if(better) extra = ' · <b>🏆 isso seria um recorde!</b>';
+    if(better) extra = ` · <b>${ico('i-trophy','tro')}isso seria um recorde!</b>`;
   }
   el.innerHTML = `Último: <b>${fmt(g.last.value)} ${esc(unitLabel(g.unit))}</b> em ${fmtDate(g.last.date)}${g.best!==null?` · melhor: <b>${fmt(g.best)}</b>`:''}${extra}`;
 }
@@ -677,8 +988,8 @@ $('entryForm').addEventListener('submit', ev=>{
   if(editingId){
     state.entries = state.entries.map(e=>{ if(e.id!==editingId) return e; years.add(e.date.slice(0,4)); return {...e,...base}; });
   } else state.entries.push({id:uid(),createdAt:now,...base});
-  const wasEditing=!!editingId; resetForm(); commit([...years]);
-  toast(wasEditing ? 'Medição atualizada.' : wasPR ? '🏆 Novo recorde pessoal!' : 'Medição salva.');
+  const wasEditing=!!editingId; resetForm(); commit();
+  toast(wasEditing ? 'Medição atualizada.' : wasPR ? 'Novo recorde pessoal!' : 'Medição salva.');
   if(!wasEditing && !openKey){ go(returnTab || 'painel'); }
   returnTab = null;
 });
@@ -699,8 +1010,8 @@ function startEdit(id){
 }
 function deleteEntry(id){
   const e=state.entries.find(x=>x.id===id); if(!e) return;
-  state.entries=state.entries.filter(x=>x.id!==id); state.deleted.push(id); commit([e.date.slice(0,4)]);
-  toast('Medição excluída.', ()=>{ state.deleted=state.deleted.filter(x=>x!==id); state.entries.push({...e,updatedAt:Date.now()}); commit([e.date.slice(0,4)]); toast('Restaurada.'); });
+  state.entries=state.entries.filter(x=>x.id!==id); state.deleted.push(id); commit();
+  toast('Medição excluída.', ()=>{ state.deleted=state.deleted.filter(x=>x!==id); state.entries.push({...e,updatedAt:Date.now()}); commit(); toast('Restaurada.'); });
 }
 
 /* ---------- navegação e eventos ---------- */
@@ -734,7 +1045,7 @@ document.addEventListener('keydown', e=>{
   if(e.ctrlKey||e.metaKey||e.altKey) return;
   const tag=(e.target.tagName||'').toLowerCase(); if(tag==='input'||tag==='textarea'||tag==='select'||e.target.isContentEditable) return;
   if(document.querySelector('.overlay.on:not(#menuOv)')) return;
-  const map={'1':'plano','2':'painel','3':'registrar','4':'historico','5':'dados','n':'registrar','N':'registrar'};
+  const map={'1':'plano','2':'painel','3':'nutricao','4':'historico','5':'dados','n':'registrar','N':'registrar','f':'nutricao','F':'nutricao'};
   if(map[e.key]){ e.preventDefault(); go(map[e.key]); }
   else if(e.key==='/'){ e.preventDefault(); openSearch(); }
   else if(e.key==='?'){ e.preventDefault(); showOv('menuOv',true); }
@@ -753,7 +1064,7 @@ document.addEventListener('click', e=>{
   if(t.dataset.open){ openDetail(decodeURIComponent(t.dataset.open)); }
 });
 document.addEventListener('keydown', e=>{
-  if(e.key==='Escape'){ if($('confirmOv').classList.contains('on')) $('cfNo').click(); else if($('menuOv').classList.contains('on')) showOv('menuOv',false); else if(openKey) closeDetail(); }
+  if(e.key==='Escape'){ if($('confirmOv').classList.contains('on')) $('cfNo').click(); else if($('menuOv').classList.contains('on')) showOv('menuOv',false); else if($('mealOv').classList.contains('on')) closeMeal(); else if($('goalsOv').classList.contains('on')) showOv('goalsOv',false); else if(openKey) closeDetail(); }
   if(e.key==='Enter' && e.target.classList && e.target.classList.contains('card')) openDetail(decodeURIComponent(e.target.dataset.open));
 });
 $('detailOv').addEventListener('click', e=>{ if(e.target===$('detailOv')) closeDetail(); });
@@ -779,17 +1090,13 @@ let tt; function toast(msg, undo){
 }
 
 /* ---------- backup ---------- */
-function backupJSON(){ return JSON.stringify({app:'Projeto ATLAS — Diário de evolução',version:2,exportedAt:new Date().toISOString(),entries:state.entries,metrics:state.metrics},null,2); }
+function backupJSON(){ return JSON.stringify({app:'Projeto ATLAS — Diário de evolução',version:3,exportedAt:new Date().toISOString(),...state},null,2); }
 async function download(filename, text, type){
-  try{
-    const dl = window.claude && typeof window.claude.use==='function' ? await window.claude.use('downloads') : null;
-    if(dl){ await dl.save({filename, data:new Blob([text],{type})}); return true; }
-  }catch(err){ if(err && /declin|cancel|reject/i.test(String(err.code||err.message||''))) return false; }
   try{ const url=URL.createObjectURL(new Blob([text],{type})); const a=document.createElement('a'); a.href=url; a.download=filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1500); return true; }
   catch{ toast('Download bloqueado aqui — use “Copiar backup”.'); return false; }
 }
-function markBackup(){ state.lastBackup=new Date().toISOString(); commit([]); }
-$('exportBtn').addEventListener('click', async ()=>{ if(!state.entries.length){ toast('Ainda não há dados.'); return; } if(await download(`atlas-backup-${todayISO()}.json`, backupJSON(), 'application/json')){ markBackup(); toast('Backup gerado.'); } });
+function markBackup(){ state.lastBackup=new Date().toISOString(); commit(); }
+$('exportBtn').addEventListener('click', async ()=>{ if(!state.entries.length && !state.meals.length){ toast('Ainda não há dados.'); return; } if(await download(`atlas-backup-${todayISO()}.json`, backupJSON(), 'application/json')){ markBackup(); toast('Backup gerado.'); } });
 $('csvBtn').addEventListener('click', async ()=>{
   if(!state.entries.length){ toast('Ainda não há dados.'); return; }
   const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
@@ -798,24 +1105,27 @@ $('csvBtn').addEventListener('click', async ()=>{
   if(await download(`atlas-evolucao-${todayISO()}.csv`, '﻿'+lines.join('\r\n'), 'text/csv;charset=utf-8')) toast('Planilha gerada.');
 });
 $('copyBtn').addEventListener('click', async ()=>{
-  if(!state.entries.length){ toast('Ainda não há dados.'); return; }
+  if(!state.entries.length && !state.meals.length){ toast('Ainda não há dados.'); return; }
   try{ await navigator.clipboard.writeText(backupJSON()); markBackup(); toast('Backup copiado. Cole num e-mail ou nota.'); }
   catch{ $('pasteWrap').classList.remove('hidden'); $('pasteArea').value=backupJSON(); $('pasteArea').select(); toast('Selecionei o texto — copie manualmente.'); }
 });
 function importText(text){
   let data; try{ data=JSON.parse(text); }catch{ toast('Arquivo inválido: não é um JSON.'); return; }
   const incoming = (Array.isArray(data)?data:data.entries||[]).map(sanitizeEntry).filter(Boolean);
-  if(!incoming.length){ toast('Nenhuma medição válida encontrada.'); return; }
+  const extra = Array.isArray(data) ? normalizeState({}) : normalizeState({...data, entries:[]});
+  const newMeals = extra.meals.filter(m=>!state.meals.some(x=>x.id===m.id));
+  if(!incoming.length && !newMeals.length && !extra.nutri && !extra.program){ toast('Nada válido para importar nesse arquivo.'); return; }
   const ids=new Set(state.entries.map(e=>e.id)); const sig=e=>`${e.date}|${keyOf(e.name,e.unit)}|${e.value}`; const sigs=new Set(state.entries.map(sig));
   const fresh = incoming.filter(e=>!ids.has(e.id) && !sigs.has(sig(e)));
   const dup = incoming.length-fresh.length;
-  ask('Importar backup?', `${fresh.length} medição(ões) nova(s)${dup?` · ${dup} repetida(s) serão ignoradas`:''}. Seus registros atuais são mantidos.`, 'Importar').then(ok=>{
+  ask('Importar backup?', `${fresh.length} medição(ões) nova(s)${newMeals.length?` · ${newMeals.length} refeição(ões)`:''}${dup?` · ${dup} repetida(s) serão ignoradas`:''}. Seus registros atuais são mantidos.`, 'Importar').then(ok=>{
     if(!ok) return;
-    const del=new Set(fresh.map(e=>e.id)); state.deleted=state.deleted.filter(x=>!del.has(x));
+    const del=new Set([...fresh.map(e=>e.id),...newMeals.map(m=>m.id)]); state.deleted=state.deleted.filter(x=>!del.has(x));
     state.entries.push(...fresh);
     if(data && data.metrics && typeof data.metrics==='object') Object.entries(data.metrics).forEach(([k,v])=>{ if(!state.metrics[k]) state.metrics[k]=v; });
-    commit([...new Set(fresh.map(e=>e.date.slice(0,4)))]); $('pasteArea').value=''; $('pasteWrap').classList.add('hidden');
-    toast(`${fresh.length} medição(ões) importada(s).`);
+    const keep = {...state}; state = mergeStates(keep, {...extra, entries:[], metrics:{}, deleted:[]}); state.lastBackup = keep.lastBackup;
+    commit(); $('pasteArea').value=''; $('pasteWrap').classList.add('hidden');
+    toast(`Importado: ${fresh.length} medição(ões)${newMeals.length?` e ${newMeals.length} refeição(ões)`:''}.`);
   });
 }
 $('importFile').addEventListener('change', async ev=>{ const f=ev.target.files[0]; if(f) importText(await f.text()); ev.target.value=''; });
@@ -826,20 +1136,21 @@ $('exampleBtn').addEventListener('click', async ()=>{
   const d=n=>new Date(ts(todayISO())-n*DAY).toISOString().slice(0,10); const now=Date.now();
   const S=[['Peso corporal','Corpo','kg',[63,63.8,64.5,65]],['Leg press','Força','kg',[40,50,60,70],3,10],['Barra simples','Força','kg',[20,22,26,30],3,10],['Caminhada','Cardiorrespiratório','min',[20,25,32,40]],['Prancha','Mobilidade','s',[20,30,45,60]],['Trilha','Trilha / outdoor','km',[1,2,3.5,5]]];
   S.forEach(([name,category,unit,vals,sets,reps])=>vals.forEach((v,i)=>state.entries.push({id:uid(),date:d((3-i)*20),name,category,unit,value:v,sets:sets||'',reps:reps||'',notes:'Exemplo fictício — exclua quando começar.',createdAt:now+i,updatedAt:now})));
-  commit([...new Set(state.entries.map(e=>e.date.slice(0,4)))]); go('painel'); toast('Exemplos adicionados.');
+  commit(); go('painel'); toast('Exemplos adicionados.');
 });
 $('deleteAllBtn').addEventListener('click', async ()=>{
-  if(!state.entries.length){ toast('Não há dados para apagar.'); return; }
-  if(!(await ask('Apagar tudo?','Todas as medições e metas serão removidas'+(cloud.ready?' deste aparelho e da nuvem':'')+'. Baixe um backup antes se quiser guardá-las.','Apagar tudo'))) return;
-  const years=[...new Set(state.entries.map(e=>e.date.slice(0,4)))];
-  state.deleted.push(...state.entries.map(e=>e.id)); state.entries=[]; state.metrics={}; resetForm(); commit(years); toast('Todos os dados foram apagados.');
+  if(!state.entries.length && !state.meals.length){ toast('Não há dados para apagar.'); return; }
+  if(!(await ask('Apagar tudo?','Todas as medições, refeições e metas de indicadores serão removidas'+(sync.ready?' deste aparelho e do servidor':'')+'. Baixe um backup antes se quiser guardá-las.','Apagar tudo'))) return;
+  state.deleted.push(...state.entries.map(e=>e.id), ...state.meals.map(m=>m.id)); state.entries=[]; state.meals=[]; state.metrics={}; resetForm(); commit(); toast('Todos os dados foram apagados.');
 });
 
 /* ---------- início ---------- */
 state = loadLocal();
 fillCategories(); resetForm(); setPill(localOK?'local':'nostore'); render();
-const startTab = (location.hash||'').slice(1); go(['plano','painel','registrar','historico','dados'].includes(startTab) ? startTab : 'plano');
+const startTab = (location.hash||'').slice(1); go(['plano','painel','nutricao','registrar','historico','dados'].includes(startTab) ? startTab : 'plano');
 if(document.fonts && document.fonts.ready) document.fonts.ready.then(moveTabInd);
-cloud.init();
-window.__atlas = { get state(){return state;}, groups, goalProgress, quality, deltaText, streak, mergeStates, e1rm };
+window.addEventListener('hashchange', ()=>{ const t=(location.hash||'').slice(1); if(['plano','painel','nutricao','registrar','historico','dados'].includes(t) && t!==curTab) go(t); });
+fillCfg();
+if(cfg.code) $('cfgStatus').textContent = 'Código salvo neste aparelho.';
+sync.init();
 })();
