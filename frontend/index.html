@@ -37,6 +37,7 @@
     <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 19.5c.8-3.6 3.8-5.5 7-5.5s6.2 1.9 7 5.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
     <symbol id="i-food" viewBox="0 0 24 24"><path d="M7 3v8a2 2 0 0 0 2 2v8M11 3v8M7 7h4M17 21V3c-2.2 1.2-3.5 3.8-3.5 7 0 2 .9 3 3.5 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.3-2h5.4L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+    <symbol id="i-dumbbell" viewBox="0 0 24 24"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3.5v2.2M12 18.3v2.2M20.5 12h-2.2M5.7 12H3.5M18 6l-1.6 1.6M7.6 16.4 6 18M18 18l-1.6-1.6M7.6 7.6 6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
@@ -83,7 +84,7 @@
 <nav class="tabs" role="tablist" aria-label="Seções">
   <button class="tab" role="tab" data-tab="plano" aria-selected="true"><svg><use href="#i-plan"/></svg><span>Plano</span></button>
   <button class="tab" role="tab" data-tab="diario" aria-selected="false"><svg><use href="#i-food"/></svg><span>Diário</span></button>
-  <button class="tab tab-add" role="tab" data-tab="registrar" aria-selected="false"><svg><use href="#i-plus"/></svg><span>Registrar</span></button>
+  <button class="tab" role="tab" data-tab="treino" aria-selected="false"><svg><use href="#i-dumbbell"/></svg><span>Treino</span></button>
   <button class="tab" role="tab" data-tab="painel" aria-selected="false"><svg><use href="#i-chart"/></svg><span>Painel</span></button>
   <button class="tab" role="tab" data-tab="perfil" aria-selected="false"><svg><use href="#i-user"/></svg><span>Perfil</span></button>
   <i class="tab-ind" aria-hidden="true"></i>
@@ -203,6 +204,7 @@
           </div>
           <p class="hint light" id="sIntro"></p>
           <div id="sBlocks"></div>
+          <div class="actions"><button class="btn block hidden" id="startWorkoutBtn" type="button">Iniciar treino em andamento</button></div>
           <div class="actions"><button class="btn white block" id="doneBtn" type="button">✓ Marcar sessão como feita</button></div>
         </section>
       </div>
@@ -403,6 +405,27 @@
     </div>
   </section>
 
+  <section class="view" id="v-treino">
+    <div class="treino-grid">
+      <section class="panel green hidden" id="trAtivo">
+        <div class="eyebrow light">Em andamento</div>
+        <h2 class="session-title" id="trAtivoNome">Treino</h2>
+        <p class="hint light" id="trAtivoInfo"></p>
+        <div class="actions"><button class="btn white" id="trContinuar" type="button">Continuar treino</button></div>
+      </section>
+      <section class="panel glass-strong">
+        <div class="eyebrow">Biblioteca</div>
+        <h2 class="stage-title">Escolha um treino</h2>
+        <p class="hint">Cada modelo pode ser editado. Toque num dia para começar.</p>
+        <div id="trModelos"></div>
+      </section>
+      <section class="panel">
+        <div class="eyebrow">Últimos treinos</div>
+        <div id="trHistorico"></div>
+      </section>
+    </div>
+  </section>
+
   <section class="view" id="v-perfil">
     <div class="perfil-grid">
       <section class="panel glass-strong">
@@ -580,6 +603,50 @@
   </div>
 </div>
 
+<div class="overlay" id="workOv" aria-hidden="true">
+  <div class="sheet work-sheet" role="dialog" aria-modal="true" aria-labelledby="wkNome">
+    <div class="wk-top">
+      <div class="mw0"><div class="eyebrow" id="wkEyebrow">Treino em andamento</div><h2 class="stage-title" id="wkNome">Treino</h2></div>
+      <div class="wk-clock"><b id="wkTempo">00:00</b><span>tempo total</span></div>
+    </div>
+    <div class="wk-rest hidden" id="wkRest">
+      <div><span>Descanso</span><b id="wkRestT">0:00</b></div>
+      <div class="actions"><button class="btn small" id="wkMais" type="button">+15 s</button><button class="btn ghost small" id="wkPular" type="button">Pular</button></div>
+    </div>
+    <div id="wkLista"></div>
+    <div class="actions end">
+      <button class="btn danger" id="wkDescartar" type="button">Descartar</button>
+      <button class="btn ghost" id="wkMinimizar" type="button">Minimizar</button>
+      <button class="btn" id="wkFinalizar" type="button">Finalizar treino</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="resumoOv" aria-hidden="true">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rsTitle">
+    <div class="eyebrow">Treino concluído</div>
+    <h2 id="rsTitle">Bom trabalho!</h2>
+    <div id="rsCorpo"></div>
+    <div class="actions end"><button class="btn" id="rsFechar" type="button">Fechar</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="modeloOv" aria-hidden="true">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mdTitle">
+    <div class="grab"></div>
+    <div class="panel-head">
+      <div><div class="eyebrow" id="mdModelo">Modelo</div><h2 class="stage-title" id="mdTitle">Dia</h2></div>
+      <button class="icon-btn" id="mdFechar" type="button" aria-label="Fechar"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div id="mdLista" class="md-lista"></div>
+    <div class="actions"><button class="btn secondary small" id="mdAdd" type="button">+ Exercício</button></div>
+    <div class="actions end">
+      <button class="btn ghost" id="mdRestaurar" type="button">Restaurar padrão</button>
+      <button class="btn" id="mdSalvar" type="button">Salvar modelo</button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== atalhos ===== -->
 <div class="overlay" id="menuOv" aria-hidden="true">
   <div class="dialog menu-dialog" role="dialog" aria-modal="true" aria-label="Atalhos">
@@ -587,11 +654,12 @@
     <div class="menu-list">
       <button type="button" data-goto="plano"><svg><use href="#i-plan"/></svg>Plano<kbd>1</kbd></button>
       <button type="button" data-goto="diario"><svg><use href="#i-food"/></svg>Diário alimentar<kbd>2</kbd></button>
-      <button type="button" data-goto="painel"><svg><use href="#i-chart"/></svg>Painel<kbd>3</kbd></button>
-      <button type="button" data-goto="perfil"><svg><use href="#i-user"/></svg>Perfil e metas<kbd>4</kbd></button>
+      <button type="button" data-goto="treino"><svg><use href="#i-dumbbell"/></svg>Treino<kbd>3</kbd></button>
+      <button type="button" data-goto="painel"><svg><use href="#i-chart"/></svg>Painel<kbd>4</kbd></button>
+      <button type="button" data-goto="perfil"><svg><use href="#i-user"/></svg>Perfil e metas<kbd>5</kbd></button>
       <button type="button" data-goto="registrar"><svg><use href="#i-plus"/></svg>Nova medição<kbd>N</kbd></button>
-      <button type="button" data-goto="historico"><svg><use href="#i-history"/></svg>Histórico<kbd>5</kbd></button>
-      <button type="button" data-goto="dados"><svg><use href="#i-gear"/></svg>Dados e backup<kbd>6</kbd></button>
+      <button type="button" data-goto="historico"><svg><use href="#i-history"/></svg>Histórico<kbd>6</kbd></button>
+      <button type="button" data-goto="dados"><svg><use href="#i-gear"/></svg>Dados e backup<kbd>7</kbd></button>
       <button type="button" id="menuSearch"><svg><use href="#i-search"/></svg>Buscar<kbd>/</kbd></button>
       <button type="button" id="logoutBtn"><svg><use href="#i-close"/></svg>Sair</button>
     </div>
@@ -616,6 +684,7 @@
 <script src="shared/metas.js"></script>
 <script src="js/perfil.js"></script>
 <script src="js/diario.js"></script>
+<script src="js/treino.js"></script>
 <script src="js/atlas.js"></script>
 </body>
 </html>

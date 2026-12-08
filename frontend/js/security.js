@@ -125,5 +125,66 @@
     return out;
   }
 
-  return { LIMITS, safeParse, csvCell, sanitizeMetrics, sanitizeDone, sanitizeProgram, sanitizePerfil, sanitizeRefeicoes };
+  /* treinos: modelos editados, treino em andamento e histórico de treinos concluídos. */
+  const UNITS = new Set(['kg', 'reps', 's']);
+  function sanitizeExercicios(list, max = 20) {
+    const out = [];
+    for (const e of (Array.isArray(list) ? list : []).slice(0, max)) {
+      if (!e || typeof e !== 'object') continue;
+      const nome = txt(e.nome, 60); if (!nome) continue;
+      out.push({
+        nome, unit: UNITS.has(e.unit) ? e.unit : 'kg',
+        series: Math.round(inRange(e.series, 1, 12) ?? 3), reps: txt(e.reps, 14) || '10',
+        descanso_s: Math.round(inRange(e.descanso_s, 0, 600) ?? 60)
+      });
+    }
+    return out;
+  }
+  function sanitizeModelos(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    let n = 0;
+    for (const [id, m] of Object.entries(raw)) {
+      if (BAD_KEYS.has(id) || !/^[a-z0-9_-]{1,40}$/i.test(id) || !m || typeof m !== 'object' || ++n > 30) continue;
+      const dias = (Array.isArray(m.dias) ? m.dias : []).slice(0, 7)
+        .map(d => ({ nome: txt(d && d.nome, 40), exercicios: sanitizeExercicios(d && d.exercicios) })).filter(d => d.nome && d.exercicios.length);
+      if (dias.length) out[id] = { nome: txt(m.nome, 40) || id, dias };
+    }
+    return out;
+  }
+  function sanitizeAtivo(a) {
+    if (!a || typeof a !== 'object' || Array.isArray(a) || !ISO.test(String(a.data || ''))) return null;
+    const inicio = Number(a.inicio);
+    if (!Number.isFinite(inicio) || inicio <= 0) return null;
+    const exercicios = [];
+    for (const e of (Array.isArray(a.exercicios) ? a.exercicios : []).slice(0, 30)) {
+      const [base] = sanitizeExercicios([e]); if (!base) continue;
+      const series = (Array.isArray(e.series) ? e.series : []).slice(0, 20).map(s => ({
+        carga: s && inRange(s.carga, 0, 1000), reps: s && inRange(s.reps, 0, 1000), ok: !!(s && s.ok === true)
+      }));
+      exercicios.push({ ...base, series });
+    }
+    if (!exercicios.length) return null;
+    return {
+      modeloId: txt(a.modeloId, 40), nome: txt(a.nome, 80) || 'Treino', data: a.data, inicio,
+      descanso_fim: Math.max(0, Number(a.descanso_fim) || 0), origem: a.origem === 'atlas' ? 'atlas' : 'modelo', exercicios
+    };
+  }
+  function sanitizeTreinos(list) {
+    if (!Array.isArray(list)) return [];
+    const out = [];
+    for (const t of list.slice(-1000)) {
+      if (!t || typeof t !== 'object' || !ISO.test(String(t.date || ''))) continue;
+      out.push({
+        id: txt(t.id, 64) || String(out.length), date: t.date, nome: txt(t.nome, 80) || 'Treino',
+        duracao_s: Math.round(inRange(t.duracao_s, 0, 86400) ?? 0), series: Math.round(inRange(t.series, 0, 500) ?? 0),
+        volume_kg: Math.round(inRange(t.volume_kg, 0, 10000000) ?? 0),
+        prs: (Array.isArray(t.prs) ? t.prs : []).slice(0, 20).map(p => txt(p, 60)).filter(Boolean),
+        createdAt: Number.isFinite(Number(t.createdAt)) ? Number(t.createdAt) : 0
+      });
+    }
+    return out;
+  }
+
+  return { LIMITS, safeParse, csvCell, sanitizeMetrics, sanitizeDone, sanitizeProgram, sanitizePerfil, sanitizeRefeicoes, sanitizeModelos, sanitizeAtivo, sanitizeTreinos };
 });

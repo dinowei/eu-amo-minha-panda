@@ -33,7 +33,7 @@ const sign = n => n>0 ? '+' : n<0 ? '−' : '';
 const absFmt = n => fmt(Math.abs(n));
 
 /* ---------- estado ---------- */
-let state = { entries:[], metrics:{}, deleted:[], lastBackup:null, perfil:null, refeicoes:[] };
+let state = { entries:[], metrics:{}, deleted:[], lastBackup:null, perfil:null, refeicoes:[], modelos:{}, treinos:[], ativo:null };
 let localOK = true;
 
 function sanitizeEntry(e){
@@ -66,7 +66,10 @@ function normalizeState(s){
     program:SEC.sanitizeProgram(s.program),
     done:SEC.sanitizeDone(s.done),
     perfil:SEC.sanitizePerfil(s.perfil),
-    refeicoes:SEC.sanitizeRefeicoes(s.refeicoes) };
+    refeicoes:SEC.sanitizeRefeicoes(s.refeicoes),
+    modelos:SEC.sanitizeModelos(s.modelos),
+    treinos:SEC.sanitizeTreinos(s.treinos),
+    ativo:SEC.sanitizeAtivo(s.ativo) };
 }
 function saveLocal(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); localOK = true; }catch{ localOK = false; } }
 function commit(){ saveLocal(); render(); }
@@ -392,6 +395,8 @@ function renderPlan(){
   const canDone = kind!=='rest' && selDate<=today;
   $('doneBtn').classList.toggle('hidden', !canDone);
   $('doneBtn').classList.toggle('isdone', isDone(selDate));
+  $('startWorkoutBtn').classList.toggle('hidden', !((kind==='forcaA'||kind==='forcaB') && selDate<=today));
+  $('startWorkoutBtn').dataset.kind = kind; $('startWorkoutBtn').dataset.date = selDate;
   $('doneBtn').textContent = isDone(selDate) ? '✓ Sessão feita — toque para desfazer' : '✓ Marcar sessão como feita';
   // teste
   const isTestWeek = w>=1 && (w-1)%4===0;
@@ -413,6 +418,7 @@ $('wkNext').addEventListener('click', ()=>{ weekOffset++; selDate=null; renderPl
 $('wkToday').addEventListener('click', ()=>{ weekOffset=0; selDate=null; renderPlan(); });
 bindDeck($('weekStrip'), i=>{ const f=$('weekStrip').children[i]; if(f){ selDate=f.dataset.key; renderPlan(); } });
 $('weekStrip').addEventListener('folder-open', ()=>{ $('sessionCard').scrollIntoView({behavior:reduceMotion?'auto':'smooth', block:'start'}); });
+$('startWorkoutBtn').addEventListener('click', e=>{ const b=e.currentTarget; if(mods.treino) mods.treino.iniciarAtlas(b.dataset.kind, b.dataset.date); });
 $('doneBtn').addEventListener('click', ()=>{ const was=isDone(selDate); toggleDone(selDate); if(!was) toast('Sessão concluída. Mais um tijolo no ATLAS.'); });
 $('mDone').addEventListener('click', e=>{ const k=e.currentTarget.dataset.m; const was=isDone(k); toggleDone(k); if(!was) toast('Missão cumprida!'); });
 
@@ -527,12 +533,22 @@ function render(){
   renderModules();
 }
 
+/* sessões de força do ciclo ATLAS (semana atual) no formato dos modelos de treino */
+function atlasSessoes(){
+  const w = Math.max(1, state.program ? progWeek(todayISO()) : 1);
+  return ['forcaA','forcaB'].map(k=>{
+    const S = session(k, w);
+    const items = S.blocks.flatMap(b=>b.items).filter(it=>it.log && it.sets && ['kg','reps','s'].includes(it.unit));
+    return { nome:S.title, exercicios:items.map(it=>({ nome:it.name, unit:it.unit, series:Number(it.sets)||3, reps:(String(it.rx).split('×')[1]||String(it.rx)).trim(), descanso_s:75 })) };
+  });
+}
+
 /* ---------- módulos (cada tela nova é um arquivo em js/) ---------- */
 const mods = {};
 function addEntry(o){ const e = sanitizeEntry({...o, id:uid(), createdAt:Date.now(), updatedAt:Date.now()}); if(e) state.entries.push(e); return e; }
 function initModules(){
   const ctx = { $, esc, fmt, fmtDate, fmtShort, todayISO, ts, addDays, daysAgo, ico, SEC, uid, toast, ask, go, showOv,
-    getState:()=>state, save:()=>commit(), addEntry, mods };
+    getState:()=>state, save:()=>commit(), saveQuiet:()=>saveLocal(), addEntry, atlasSessoes, mods };
   (window.AtlasModules||[]).forEach(f=>{ try{ const m=f(ctx); if(m) mods[f.name]=m; }catch(err){ console.error('módulo falhou:', f.name, err); } });
 }
 function renderModules(){ Object.values(mods).forEach(m=>{ try{ m.render && m.render(); }catch(err){ console.error(err); } }); }
@@ -688,7 +704,7 @@ document.addEventListener('keydown', e=>{
   if(e.ctrlKey||e.metaKey||e.altKey) return;
   const tag=(e.target.tagName||'').toLowerCase(); if(tag==='input'||tag==='textarea'||tag==='select'||e.target.isContentEditable) return;
   if(document.querySelector('.overlay.on:not(#menuOv)')) return;
-  const map={'1':'plano','2':'diario','3':'painel','4':'perfil','5':'historico','6':'dados','n':'registrar','N':'registrar'};
+  const map={'1':'plano','2':'diario','3':'treino','4':'painel','5':'perfil','6':'historico','7':'dados','n':'registrar','N':'registrar'};
   if(map[e.key]){ e.preventDefault(); go(map[e.key]); }
   else if(e.key==='/'){ e.preventDefault(); openSearch(); }
   else if(e.key==='?'){ e.preventDefault(); showOv('menuOv',true); }
@@ -733,7 +749,7 @@ let tt; function toast(msg, undo){
 }
 
 /* ---------- backup ---------- */
-function backupJSON(){ return JSON.stringify({app:'Projeto ATLAS — Diário de evolução',version:3,exportedAt:new Date().toISOString(),entries:state.entries,metrics:state.metrics,perfil:state.perfil,refeicoes:state.refeicoes},null,2); }
+function backupJSON(){ return JSON.stringify({app:'Projeto ATLAS — Diário de evolução',version:3,exportedAt:new Date().toISOString(),entries:state.entries,metrics:state.metrics,perfil:state.perfil,refeicoes:state.refeicoes,modelos:state.modelos,treinos:state.treinos},null,2); }
 async function download(filename, text, type){
   try{
   }catch(err){ if(err && /declin|cancel|reject/i.test(String(err.code||err.message||''))) return false; }
@@ -797,6 +813,6 @@ $('logoutBtn').addEventListener('click', async ()=>{ try{ await fetch('/api/logo
 /* ---------- início ---------- */
 state = loadLocal();
 initModules(); fillCategories(); resetForm(); setPill(localOK?'local':'nostore'); render();
-const startTab = (location.hash||'').slice(1); go(['plano','diario','painel','registrar','perfil','historico','dados'].includes(startTab) ? startTab : 'plano');
+const startTab = (location.hash||'').slice(1); go(['plano','diario','treino','painel','registrar','perfil','historico','dados'].includes(startTab) ? startTab : 'plano');
 if(document.fonts && document.fonts.ready) document.fonts.ready.then(moveTabInd);
 })();
