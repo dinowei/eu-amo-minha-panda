@@ -20,6 +20,7 @@ app.get('/health', (req, res) => res.json({ ok: true }));
 /* ---------- API ---------- */
 app.use('/api', require('./routes/auth'));
 app.use('/api', session.requireSession);   // tudo abaixo exige sessão
+app.use('/api/nutricao', require('./routes/nutricao'));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Não encontrado.' }));
 
 /* ---------- frontend: só a tela de login e seus arquivos são públicos ---------- */

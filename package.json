@@ -9,6 +9,7 @@
     "start": "node backend/server.js",
     "dev": "node --watch backend/server.js",
     "hash-senha": "node backend/scripts/hash-senha.js",
+    "importar-taco": "node backend/scripts/importar-taco.js",
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {

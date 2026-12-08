@@ -35,6 +35,8 @@
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="i-history" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 4.5V9H9M12 8v4.5l3 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 19.5c.8-3.6 3.8-5.5 7-5.5s6.2 1.9 7 5.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-food" viewBox="0 0 24 24"><path d="M7 3v8a2 2 0 0 0 2 2v8M11 3v8M7 7h4M17 21V3c-2.2 1.2-3.5 3.8-3.5 7 0 2 .9 3 3.5 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.3-2h5.4L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3.5v2.2M12 18.3v2.2M20.5 12h-2.2M5.7 12H3.5M18 6l-1.6 1.6M7.6 16.4 6 18M18 18l-1.6-1.6M7.6 7.6 6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
@@ -80,10 +82,10 @@
 
 <nav class="tabs" role="tablist" aria-label="Seções">
   <button class="tab" role="tab" data-tab="plano" aria-selected="true"><svg><use href="#i-plan"/></svg><span>Plano</span></button>
-  <button class="tab" role="tab" data-tab="painel" aria-selected="false"><svg><use href="#i-chart"/></svg><span>Painel</span></button>
+  <button class="tab" role="tab" data-tab="diario" aria-selected="false"><svg><use href="#i-food"/></svg><span>Diário</span></button>
   <button class="tab tab-add" role="tab" data-tab="registrar" aria-selected="false"><svg><use href="#i-plus"/></svg><span>Registrar</span></button>
+  <button class="tab" role="tab" data-tab="painel" aria-selected="false"><svg><use href="#i-chart"/></svg><span>Painel</span></button>
   <button class="tab" role="tab" data-tab="perfil" aria-selected="false"><svg><use href="#i-user"/></svg><span>Perfil</span></button>
-  <button class="tab" role="tab" data-tab="menu" aria-selected="false"><svg><use href="#i-gear"/></svg><span>Mais</span></button>
   <i class="tab-ind" aria-hidden="true"></i>
 </nav>
 
@@ -358,6 +360,49 @@
   </section>
 
   <!-- ================= DADOS ================= -->
+  <section class="view" id="v-diario">
+    <div class="diario-grid">
+      <section class="panel frost dia-resumo">
+        <div class="dia-nav">
+          <button class="icon-btn sm" id="dgPrev" type="button" aria-label="Dia anterior"><svg class="flip"><use href="#i-right"/></svg></button>
+          <div class="dia-titulo"><div class="eyebrow ink" id="dgEyebrow">Hoje</div><h2 id="dgData">—</h2></div>
+          <button class="icon-btn sm" id="dgNext" type="button" aria-label="Próximo dia"><svg><use href="#i-right"/></svg></button>
+        </div>
+        <div id="dgTotais"></div>
+      </section>
+
+      <section class="panel glass-strong">
+        <div class="eyebrow">Registrar refeição</div>
+        <h2 class="stage-title">O que você comeu?</h2>
+        <div class="field">
+          <label for="dgTipo">Refeição</label>
+          <select id="dgTipo">
+            <option value="cafe">Café da manhã</option><option value="almoco">Almoço</option>
+            <option value="lanche">Lanche</option><option value="jantar">Jantar</option><option value="extra">Extra</option>
+          </select>
+        </div>
+        <div class="field mt6">
+          <label for="dgTexto">Descreva (ou complemente a foto)</label>
+          <input id="dgTexto" maxlength="600" placeholder="Ex.: comi 3 pães de queijo grandes e um café com leite" />
+        </div>
+        <div class="actions">
+          <label class="btn" for="dgFoto"><svg><use href="#i-camera"/></svg>Tirar foto</label>
+          <input id="dgFoto" class="file-in" type="file" accept="image/*" capture="environment" />
+          <label class="btn secondary" for="dgGaleria"><svg><use href="#i-folder"/></svg>Galeria</label>
+          <input id="dgGaleria" class="file-in" type="file" accept="image/jpeg,image/png,image/webp" />
+          <button class="btn secondary" id="dgAnalisar" type="button">Analisar texto</button>
+          <button class="btn ghost" id="dgManual" type="button">Adicionar à mão</button>
+        </div>
+        <p class="hint small" id="dgIaInfo">A IA só identifica o que há no prato. Você confere tudo antes de salvar.</p>
+      </section>
+
+      <section class="panel">
+        <div class="eyebrow">Refeições do dia</div>
+        <div id="dgLista"></div>
+      </section>
+    </div>
+  </section>
+
   <section class="view" id="v-perfil">
     <div class="perfil-grid">
       <section class="panel glass-strong">
@@ -486,15 +531,65 @@
   </div>
 </div>
 
+<div class="overlay" id="mealOv" aria-hidden="true">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mlTitle">
+    <div class="grab"></div>
+    <div class="panel-head">
+      <div><div class="eyebrow" id="mlEyebrow">Confirme</div><h2 class="stage-title" id="mlTitle">A IA entendeu:</h2></div>
+      <button class="icon-btn" id="mlFechar" type="button" aria-label="Fechar"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="ml-topo">
+      <img id="mlFoto" class="ml-foto hidden" alt="Foto da refeição" />
+      <div class="field"><label for="mlTipo">Refeição</label>
+        <select id="mlTipo">
+          <option value="cafe">Café da manhã</option><option value="almoco">Almoço</option>
+          <option value="lanche">Lanche</option><option value="jantar">Jantar</option><option value="extra">Extra</option>
+        </select></div>
+    </div>
+    <p class="notice hidden" id="mlAviso"></p>
+    <div id="mlItens" class="ml-itens"></div>
+    <div class="sub-panel">
+      <h3>Adicionar item</h3>
+      <div class="ml-busca"><input id="mlBusca" maxlength="80" placeholder="Buscar alimento (ex.: arroz, ovo)" autocomplete="off" /><button class="btn secondary small" id="mlBuscar" type="button">Buscar</button></div>
+      <div id="mlResultados" class="ml-res"></div>
+    </div>
+    <div class="ml-totais" id="mlTotais"></div>
+    <div class="actions end">
+      <button class="btn ghost" id="mlCancelar" type="button">Cancelar</button>
+      <button class="btn" id="mlSalvar" type="button">Confirmar e salvar</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="manualOv" aria-hidden="true">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="mnTitle">
+    <h2 id="mnTitle">Item à mão</h2>
+    <p class="hint">Informe os totais do que comeu.</p>
+    <div class="form-grid">
+      <div class="field full"><label for="mnNome">Nome</label><input id="mnNome" maxlength="80" /></div>
+      <div class="field"><label for="mnG">Quantidade (g)</label><input id="mnG" type="number" inputmode="decimal" min="1" max="3000" step="any" /></div>
+      <div class="field"><label for="mnKcal">Calorias (kcal)</label><input id="mnKcal" type="number" inputmode="decimal" min="0" max="9000" step="any" /></div>
+      <div class="field"><label for="mnP">Proteína (g)</label><input id="mnP" type="number" inputmode="decimal" min="0" step="any" /></div>
+      <div class="field"><label for="mnC">Carboidrato (g)</label><input id="mnC" type="number" inputmode="decimal" min="0" step="any" /></div>
+      <div class="field"><label for="mnGo">Gordura (g)</label><input id="mnGo" type="number" inputmode="decimal" min="0" step="any" /></div>
+    </div>
+    <div class="actions end">
+      <button class="btn ghost" id="mnNao" type="button">Cancelar</button>
+      <button class="btn" id="mnSim" type="button">Adicionar</button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== atalhos ===== -->
 <div class="overlay" id="menuOv" aria-hidden="true">
   <div class="dialog menu-dialog" role="dialog" aria-modal="true" aria-label="Atalhos">
     <div class="panel-head"><h2>Atalhos</h2><button class="icon-btn sm" data-close-menu aria-label="Fechar"><svg><use href="#i-close"/></svg></button></div>
     <div class="menu-list">
       <button type="button" data-goto="plano"><svg><use href="#i-plan"/></svg>Plano<kbd>1</kbd></button>
-      <button type="button" data-goto="painel"><svg><use href="#i-chart"/></svg>Painel<kbd>2</kbd></button>
-      <button type="button" data-goto="registrar"><svg><use href="#i-plus"/></svg>Nova medição<kbd>N</kbd></button>
+      <button type="button" data-goto="diario"><svg><use href="#i-food"/></svg>Diário alimentar<kbd>2</kbd></button>
+      <button type="button" data-goto="painel"><svg><use href="#i-chart"/></svg>Painel<kbd>3</kbd></button>
       <button type="button" data-goto="perfil"><svg><use href="#i-user"/></svg>Perfil e metas<kbd>4</kbd></button>
+      <button type="button" data-goto="registrar"><svg><use href="#i-plus"/></svg>Nova medição<kbd>N</kbd></button>
       <button type="button" data-goto="historico"><svg><use href="#i-history"/></svg>Histórico<kbd>5</kbd></button>
       <button type="button" data-goto="dados"><svg><use href="#i-gear"/></svg>Dados e backup<kbd>6</kbd></button>
       <button type="button" id="menuSearch"><svg><use href="#i-search"/></svg>Buscar<kbd>/</kbd></button>
@@ -520,6 +615,7 @@
 <script src="js/security.js"></script>
 <script src="shared/metas.js"></script>
 <script src="js/perfil.js"></script>
+<script src="js/diario.js"></script>
 <script src="js/atlas.js"></script>
 </body>
 </html>

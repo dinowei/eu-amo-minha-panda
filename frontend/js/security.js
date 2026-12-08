@@ -11,7 +11,8 @@
     importBytes: 5 * 1024 * 1024, // 5 MB por arquivo de backup
     importEntries: 20000,         // medições por importação
     metrics: 500,                 // indicadores com meta/direção
-    done: 5000                    // marcações de sessão/missão
+    done: 5000,                   // marcações de sessão/missão
+    refeicoes: 6000               // refeições guardadas
   });
   const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
   const DIRECTIONS = new Set(['up', 'down', 'neutral']);
@@ -90,5 +91,39 @@
     };
   }
 
-  return { LIMITS, safeParse, csvCell, sanitizeMetrics, sanitizeDone, sanitizeProgram, sanitizePerfil };
+  /* diário alimentar: refeições com itens; números limitados, textos curtos, enums fixos. */
+  const TIPOS = new Set(['cafe', 'almoco', 'lanche', 'jantar', 'extra']);
+  const FONTES = new Set(['taco', 'estimado', 'manual']);
+  const CAMPOS_N = { kcal: 950, proteina: 100, carbo: 100, gordura: 100, fibra: 60, acucar: 100, sodio: 5000 };
+  const txt = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+  function sanitizeRefeicoes(list) {
+    if (!Array.isArray(list)) return [];
+    const out = [];
+    for (const m of list.slice(0, LIMITS.refeicoes)) {
+      if (!m || typeof m !== 'object' || !ISO.test(String(m.date || '')) || !TIPOS.has(m.tipo) || !Array.isArray(m.itens)) continue;
+      const itens = [];
+      for (const it of m.itens.slice(0, 30)) {
+        if (!it || typeof it !== 'object') continue;
+        const nome = txt(it.nome, 80), g = inRange(it.quantidade_g, 1, 3000);
+        if (!nome || g === null) continue;
+        const por100g = {};
+        for (const [c, max] of Object.entries(CAMPOS_N)) por100g[c] = inRange(it.por100g && it.por100g[c], 0, max) ?? 0;
+        itens.push({
+          nome, quantidade_g: Math.round(g), por100g,
+          fonte: FONTES.has(it.fonte) ? it.fonte : 'estimado',
+          confianca: inRange(it.confianca, 0, 1) ?? 0.5,
+          taco_nome: it.taco_nome ? txt(it.taco_nome, 80) : null,
+          acucar_estimado: it.acucar_estimado === true, sem_dados: it.sem_dados === true
+        });
+      }
+      if (!itens.length) continue;
+      out.push({
+        id: txt(m.id, 64) || String(out.length), date: m.date, tipo: m.tipo, itens,
+        texto: txt(m.texto, 600), createdAt: Number.isFinite(Number(m.createdAt)) ? Number(m.createdAt) : 0
+      });
+    }
+    return out;
+  }
+
+  return { LIMITS, safeParse, csvCell, sanitizeMetrics, sanitizeDone, sanitizeProgram, sanitizePerfil, sanitizeRefeicoes };
 });

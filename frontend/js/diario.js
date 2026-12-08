@@ -1,0 +1,278 @@
+/* ATLAS — Diário alimentar: foto ou texto -> IA identifica -> VOCÊ confirma -> soma no dia.
+   A IA só identifica os alimentos; os números vêm da tabela nutricional no servidor. */
+(window.AtlasModules = window.AtlasModules || []).push(function diario(ctx) {
+  'use strict';
+  const { $, esc, fmt, fmtDate, todayISO, addDays, getState, save, toast, ask, showOv, uid, SEC } = ctx;
+
+  const TIPOS = { cafe: 'Café da manhã', almoco: 'Almoço', lanche: 'Lanche', jantar: 'Jantar', extra: 'Extra' };
+  const ORDEM = Object.keys(TIPOS);
+  const CAMPOS = ['kcal', 'proteina', 'carbo', 'gordura', 'fibra', 'acucar', 'sodio'];
+  const ROT = { kcal: 'kcal', proteina: 'Proteína', carbo: 'Carboidrato', gordura: 'Gordura', fibra: 'Fibra', acucar: 'Açúcar', sodio: 'Sódio' };
+  const UN = { kcal: '', proteina: ' g', carbo: ' g', gordura: ' g', fibra: ' g', acucar: ' g', sodio: ' mg' };
+  const r1 = n => Math.round(n * 10) / 10;
+
+  let dia = todayISO();
+  let edit = null;          // refeição em confirmação: { id, tipo, itens, texto, foto }
+  let ocupado = false;
+
+  /* ---------- contas (mesmo arredondamento do servidor) ---------- */
+  function nutriDe(it) {
+    const f = it.quantidade_g / 100, o = {};
+    for (const c of CAMPOS) o[c] = c === 'kcal' || c === 'sodio' ? Math.round((it.por100g[c] || 0) * f) : r1((it.por100g[c] || 0) * f);
+    return o;
+  }
+  function somar(itens) {
+    const t = {};
+    for (const c of CAMPOS) { const s = itens.reduce((a, i) => a + nutriDe(i)[c], 0); t[c] = c === 'kcal' || c === 'sodio' ? Math.round(s) : r1(s); }
+    return t;
+  }
+  const refeicoesDoDia = d => getState().refeicoes.filter(m => m.date === d);
+  const totalDoDia = d => somar(refeicoesDoDia(d).flatMap(m => m.itens));
+  const metas = () => (ctx.mods.perfil && ctx.mods.perfil.metasAtuais()) || null;
+
+  function tipoPorHora() {
+    const h = new Date().getHours();
+    return h < 10 ? 'cafe' : h < 15 ? 'almoco' : h < 18 ? 'lanche' : 'jantar';
+  }
+  function rotuloDia(d) {
+    const hoje = todayISO();
+    if (d === hoje) return 'Hoje';
+    if (d === addDays(hoje, -1)) return 'Ontem';
+    return 'Dia';
+  }
+
+  /* ---------- tela do dia ---------- */
+  function barra(rotulo, atual, meta, un) {
+    const pct = meta > 0 ? Math.min(100, Math.round(atual / meta * 100)) : 0;
+    const acima = meta > 0 && atual > meta * 1.05;
+    return `<div class="mc"><div class="mc-top"><span>${rotulo}</span><b>${fmt(atual)}${meta ? ' / ' + fmt(meta) : ''}${un}</b><em>${meta ? pct + '%' : ''}</em></div>
+      <div class="bar thin${acima ? ' over' : ''}"><i data-w="${pct}"></i></div></div>`;
+  }
+
+  function renderTotais() {
+    const t = totalDoDia(dia), m = metas();
+    const sem = !m ? `<p class="hint small">Sem metas ainda. <a href="#" class="lnk" data-goto="perfil">Configure seu perfil</a> para ver o progresso.</p>` : '';
+    const restante = m ? m.calorias - t.kcal : null;
+    $('dgTotais').innerHTML = `
+      <div class="kcal"><b>${fmt(t.kcal)}</b><span>${m ? `de ${fmt(m.calorias)} kcal` : 'kcal no dia'}</span></div>
+      ${m ? `<p class="hint">${restante >= 0 ? `Faltam ${fmt(restante)} kcal para a meta.` : `${fmt(-restante)} kcal acima da meta.`}</p>` : ''}
+      <div class="macros">
+        ${barra('Proteína', t.proteina, m && m.proteina_g, ' g')}
+        ${barra('Carboidrato', t.carbo, m && m.carbo_g, ' g')}
+        ${barra('Gordura', t.gordura, m && m.gordura_g, ' g')}
+      </div>
+      <div class="dia-extra"><span>Fibra <b>${fmt(t.fibra)} g</b></span><span>Açúcar <b>${fmt(t.acucar)} g</b></span><span>Sódio <b>${fmt(t.sodio)} mg</b></span></div>
+      ${sem}`;
+    $('dgTotais').querySelectorAll('[data-w]').forEach(i => { i.style.width = Math.max(0, Math.min(100, Number(i.dataset.w) || 0)) + '%'; });
+  }
+
+  function renderLista() {
+    const ms = refeicoesDoDia(dia).sort((a, b) => ORDEM.indexOf(a.tipo) - ORDEM.indexOf(b.tipo) || a.createdAt - b.createdAt);
+    $('dgLista').innerHTML = ms.length ? ms.map(m => {
+      const t = somar(m.itens);
+      const est = m.itens.some(i => i.fonte === 'estimado' || i.sem_dados);
+      return `<div class="meal" data-meal="${esc(m.id)}"><div class="meal-b">
+          <div class="meal-t"><b>${TIPOS[m.tipo]}</b>${est ? '<span class="badge stale">estimado</span>' : ''}</div>
+          <div class="meal-i">${m.itens.map(i => `${esc(i.nome)} (${fmt(i.quantidade_g)} g)`).join(' · ')}</div>
+          <div class="meal-m">P ${fmt(t.proteina)} g · C ${fmt(t.carbo)} g · G ${fmt(t.gordura)} g</div>
+        </div>
+        <div class="meal-k"><b>${fmt(t.kcal)}</b><span>kcal</span>
+          <div class="acts"><button class="btn secondary small" data-meal-edit="${esc(m.id)}" type="button">Editar</button><button class="btn danger small" data-meal-del="${esc(m.id)}" type="button">Excluir</button></div></div></div>`;
+    }).join('') : '<div class="empty">Nenhuma refeição neste dia. Tire uma foto ou descreva o que comeu.</div>';
+  }
+
+  function renderDia() {
+    $('dgEyebrow').textContent = rotuloDia(dia);
+    $('dgData').textContent = fmtDate(dia);
+    $('dgNext').disabled = dia >= todayISO();
+    renderTotais(); renderLista();
+    const st = ctx.iaStatus;
+    $('dgIaInfo').textContent = st && st.ia === false
+      ? 'A IA está desligada (falta NVIDIA_API_KEY no .env). Você ainda pode registrar à mão.'
+      : 'A IA só identifica o que há no prato. Você confere tudo antes de salvar.';
+  }
+
+  /* ---------- confirmação ---------- */
+  function totalSheet() {
+    const t = somar(edit.itens);
+    $('mlTotais').innerHTML = `<div class="kcal"><b>${fmt(t.kcal)}</b><span>kcal nesta refeição</span></div>
+      <div class="dia-extra"><span>Proteína <b>${fmt(t.proteina)} g</b></span><span>Carboidrato <b>${fmt(t.carbo)} g</b></span><span>Gordura <b>${fmt(t.gordura)} g</b></span><span>Fibra <b>${fmt(t.fibra)} g</b></span><span>Açúcar <b>${fmt(t.acucar)} g</b></span><span>Sódio <b>${fmt(t.sodio)} mg</b></span></div>`;
+  }
+  function itensSheet() {
+    $('mlItens').innerHTML = edit.itens.length ? edit.itens.map((it, i) => {
+      const n = nutriDe(it);
+      const selo = it.fonte === 'taco' ? '<span class="badge ok">tabela</span>' : it.fonte === 'manual' ? '<span class="badge">à mão</span>' : '<span class="badge stale">estimado</span>';
+      const duv = it.confianca < 0.5 ? '<span class="badge stale">confira</span>' : '';
+      const sem = it.sem_dados ? '<div class="ml-sem">Sem dados nutricionais: as calorias estão zeradas. Remova ou preencha à mão.</div>' : '';
+      return `<div class="ml-item"><div class="ml-nome"><b>${esc(it.nome)}</b> ${selo} ${duv}
+          <div class="ml-sub">${it.taco_nome ? esc(it.taco_nome) + ' · ' : ''}<span data-kcal="${i}">${fmt(n.kcal)}</span> kcal</div>${sem}</div>
+        <label class="ml-g"><input type="number" inputmode="decimal" min="1" max="3000" step="1" value="${it.quantidade_g}" data-g="${i}" aria-label="Gramas de ${esc(it.nome)}" /><span>g</span></label>
+        <button class="icon-btn sm" type="button" data-rm="${i}" aria-label="Remover ${esc(it.nome)}"><svg><use href="#i-close"/></svg></button></div>`;
+    }).join('') : '<div class="empty">Nenhum item. Busque abaixo ou adicione à mão.</div>';
+    totalSheet();
+  }
+  function abrirSheet(e, titulo, eyebrow) {
+    edit = e;
+    $('mlTitle').textContent = titulo; $('mlEyebrow').textContent = eyebrow;
+    $('mlTipo').value = e.tipo;
+    const foto = $('mlFoto');
+    if (e.foto) { foto.src = e.foto; foto.classList.remove('hidden'); } else { foto.removeAttribute('src'); foto.classList.add('hidden'); }
+    const av = $('mlAviso');
+    av.textContent = e.aviso || ''; av.classList.toggle('hidden', !e.aviso);
+    $('mlBusca').value = ''; $('mlResultados').innerHTML = '';
+    itensSheet(); showOv('mealOv', true);
+  }
+  function fecharSheet() { showOv('mealOv', false); edit = null; $('mlFoto').removeAttribute('src'); }
+
+  $('mlItens').addEventListener('input', ev => {
+    const inp = ev.target.closest('[data-g]'); if (!inp || !edit) return;
+    const i = Number(inp.dataset.g), v = Number(inp.value);
+    if (!Number.isFinite(v) || v < 1) return;
+    edit.itens[i].quantidade_g = Math.min(3000, Math.round(v));
+    const el = $('mlItens').querySelector(`[data-kcal="${i}"]`); if (el) el.textContent = fmt(nutriDe(edit.itens[i]).kcal);
+    totalSheet();
+  });
+  $('mlItens').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-rm]'); if (!b || !edit) return;
+    edit.itens.splice(Number(b.dataset.rm), 1); itensSheet();
+  });
+  $('mlTipo').addEventListener('change', () => { if (edit) edit.tipo = $('mlTipo').value; });
+
+  async function buscar() {
+    const q = $('mlBusca').value.trim(); if (q.length < 2) return;
+    try {
+      const r = await fetch('/api/nutricao/buscar?q=' + encodeURIComponent(q), { credentials: 'same-origin' });
+      if (r.status === 401) { location.replace('/login.html'); return; }
+      const j = await r.json();
+      edit.achados = j.resultados || [];
+      $('mlResultados').innerHTML = edit.achados.length
+        ? edit.achados.map((a, i) => `<button type="button" class="chip" data-add="${i}">${esc(a.nome)} <span class="muted">${fmt(a.kcal)} kcal/100 g</span></button>`).join('')
+        : '<p class="hint small">Nada encontrado na tabela. Use “Adicionar à mão”.</p>';
+    } catch { toast('Não consegui buscar agora.'); }
+  }
+  $('mlBuscar').addEventListener('click', buscar);
+  $('mlBusca').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); buscar(); } });
+  $('mlResultados').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-add]'); if (!b || !edit) return;
+    const a = edit.achados[Number(b.dataset.add)]; if (!a) return;
+    edit.itens.push({ nome: a.nome, quantidade_g: 100, confianca: 1, fonte: 'taco', taco_nome: null, acucar_estimado: true, sem_dados: false,
+      por100g: { kcal: a.kcal || 0, proteina: a.proteina || 0, carbo: a.carbo || 0, gordura: a.gordura || 0, fibra: a.fibra || 0, acucar: 0, sodio: a.sodio || 0 } });
+    $('mlResultados').innerHTML = ''; $('mlBusca').value = ''; itensSheet();
+  });
+
+  /* item à mão: totais informados viram valores por 100 g */
+  function abrirManual() {
+    ['mnNome', 'mnG', 'mnKcal', 'mnP', 'mnC', 'mnGo'].forEach(id => { $(id).value = ''; });
+    showOv('manualOv', true); setTimeout(() => $('mnNome').focus(), 100);
+  }
+  $('dgManual').addEventListener('click', () => {
+    if (!edit) { edit = { id: null, tipo: $('dgTipo').value, itens: [], texto: '', foto: null, aberto: false }; abrirSheet(edit, 'Refeição à mão', 'Novo'); }
+    abrirManual();
+  });
+  $('mnNao').addEventListener('click', () => showOv('manualOv', false));
+  $('mnSim').addEventListener('click', () => {
+    const nome = $('mnNome').value.trim(), g = Number($('mnG').value), kcal = Number($('mnKcal').value);
+    if (!nome || !(g >= 1) || !(kcal >= 0) || $('mnKcal').value === '') { toast('Preencha nome, quantidade e calorias.'); return; }
+    const f = 100 / g, n = id => Math.max(0, Number($(id).value) || 0) * f;
+    edit.itens.push({ nome: nome.slice(0, 80), quantidade_g: Math.min(3000, Math.round(g)), confianca: 1, fonte: 'manual', taco_nome: null, acucar_estimado: false, sem_dados: false,
+      por100g: { kcal: Math.min(950, kcal * f), proteina: Math.min(100, n('mnP')), carbo: Math.min(100, n('mnC')), gordura: Math.min(100, n('mnGo')), fibra: 0, acucar: 0, sodio: 0 } });
+    showOv('manualOv', false); itensSheet();
+  });
+
+  $('mlSalvar').addEventListener('click', () => {
+    if (!edit || !edit.itens.length) { toast('Adicione pelo menos um item.'); return; }
+    const s = getState();
+    const m = SEC.sanitizeRefeicoes([{ id: edit.id || uid(), date: edit.date || dia, tipo: edit.tipo, itens: edit.itens, texto: edit.texto, createdAt: edit.createdAt || Date.now() }])[0];
+    if (!m) { toast('Refeição inválida.'); return; }
+    const i = s.refeicoes.findIndex(x => x.id === m.id);
+    if (i >= 0) s.refeicoes[i] = m; else s.refeicoes.push(m);
+    fecharSheet(); save(); toast('Refeição salva.');
+  });
+  $('mlCancelar').addEventListener('click', fecharSheet);
+  $('mlFechar').addEventListener('click', fecharSheet);
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape') return;
+    if ($('manualOv').classList.contains('on')) showOv('manualOv', false);
+    else if ($('mealOv').classList.contains('on')) fecharSheet();
+  });
+
+  /* ---------- editar / excluir ---------- */
+  $('dgLista').addEventListener('click', ev => {
+    const ed = ev.target.closest('[data-meal-edit]'), del = ev.target.closest('[data-meal-del]');
+    const s = getState();
+    if (ed) {
+      const m = s.refeicoes.find(x => x.id === ed.dataset.mealEdit); if (!m) return;
+      abrirSheet({ id: m.id, date: m.date, tipo: m.tipo, itens: JSON.parse(JSON.stringify(m.itens)), texto: m.texto, createdAt: m.createdAt, foto: null }, 'Editar refeição', TIPOS[m.tipo]);
+    } else if (del) {
+      const m = s.refeicoes.find(x => x.id === del.dataset.mealDel); if (!m) return;
+      ask('Excluir refeição?', 'Você poderá desfazer logo em seguida.', 'Excluir').then(ok => {
+        if (!ok) return;
+        s.refeicoes = s.refeicoes.filter(x => x.id !== m.id); save();
+        toast('Refeição excluída.', () => { s.refeicoes.push(m); save(); toast('Restaurada.'); });
+      });
+    }
+  });
+
+  /* ---------- análise por IA ---------- */
+  function lerImagem(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const k = Math.min(1, 1024 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        let q = 0.82, out = c.toDataURL('image/jpeg', q);
+        while (out.length > 4_500_000 && q > 0.4) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+        resolve(out);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('imagem')); };
+      img.src = url;
+    });
+  }
+
+  async function analisar(imagem) {
+    if (ocupado) return;
+    const texto = $('dgTexto').value.trim();
+    if (!imagem && !texto) { toast('Tire uma foto ou descreva o que comeu.'); return; }
+    ocupado = true; document.body.classList.add('busy');
+    $('dgIaInfo').textContent = 'Analisando… isso leva alguns segundos.';
+    try {
+      const r = await fetch('/api/nutricao/analisar', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imagem: imagem || undefined, texto: texto || undefined, refeicao: $('dgTipo').value })
+      });
+      if (r.status === 401) { location.replace('/login.html'); return; }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { toast(j.error || 'Não consegui analisar agora.'); return; }
+      const itens = (j.itens || []).map(i => ({ nome: i.nome, quantidade_g: i.quantidade_g, confianca: i.confianca, fonte: i.fonte, taco_nome: i.taco_nome, acucar_estimado: i.acucar_estimado, sem_dados: i.sem_dados, por100g: i.por100g }));
+      const aviso = !itens.length ? (j.observacoes || 'A IA não identificou alimentos. Adicione abaixo.') : (j.observacoes || '');
+      abrirSheet({ id: null, date: dia, tipo: $('dgTipo').value, itens: SEC.sanitizeRefeicoes([{ id: 'x', date: dia, tipo: 'extra', itens }])[0]?.itens || [], texto, foto: imagem || null, aviso }, 'A IA entendeu:', 'Confirme antes de salvar');
+      $('dgTexto').value = '';
+    } catch { toast('Sem conexão com o servidor.'); }
+    finally { ocupado = false; document.body.classList.remove('busy'); renderDia(); }
+  }
+
+  async function aoEscolherFoto(ev) {
+    const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+    if (!/^image\//.test(f.type)) { toast('Escolha uma imagem.'); return; }
+    try { await analisar(await lerImagem(f)); }
+    catch { toast('Não consegui ler essa imagem (tente JPEG, PNG ou WebP).'); }
+  }
+  $('dgFoto').addEventListener('change', aoEscolherFoto);
+  $('dgGaleria').addEventListener('change', aoEscolherFoto);
+  $('dgAnalisar').addEventListener('click', () => analisar(null));
+  $('dgTexto').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); analisar(null); } });
+
+  $('dgPrev').addEventListener('click', () => { dia = addDays(dia, -1); renderDia(); });
+  $('dgNext').addEventListener('click', () => { if (dia < todayISO()) { dia = addDays(dia, 1); renderDia(); } });
+
+  /* estado da IA (uma vez) */
+  fetch('/api/nutricao/status', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(j => { ctx.iaStatus = j; renderDia(); }).catch(() => {});
+  $('dgTipo').value = tipoPorHora();
+
+  return {
+    totalDoDia, refeicoesDoDia, somar,
+    render() { renderDia(); }
+  };
+});

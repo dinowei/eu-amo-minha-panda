@@ -22,6 +22,9 @@ const NVIDIA_API_KEY = (process.env.NVIDIA_API_KEY || '').trim();
 // sem chave a IA fica desligada; o resto do app funciona normalmente
 const NVIDIA_MODEL = (process.env.NVIDIA_MODEL || 'nvidia/nemotron-nano-12b-v2-vl').trim();
 
+const NVIDIA_BASE_URL = (process.env.NVIDIA_BASE_URL || 'https://integrate.api.nvidia.com/v1/chat/completions').trim();
+if (!/^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/.test(NVIDIA_BASE_URL)) fail('NVIDIA_BASE_URL precisa ser https (ou http local para testes).');
+
 module.exports = Object.freeze({
   NODE_ENV,
   ATLAS_PASSWORD_HASH,
@@ -29,5 +32,6 @@ module.exports = Object.freeze({
   JWT_TTL: '12h',
   NVIDIA_API_KEY,
   NVIDIA_MODEL,
+  NVIDIA_BASE_URL,
   PORT: Number(process.env.PORT) || 3000
 });

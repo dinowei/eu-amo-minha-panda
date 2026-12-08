@@ -581,3 +581,50 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .warn-lo{background:rgba(0,0,0,.06);border:1px solid rgba(0,0,0,.08)}
 .notice{border-radius:14px;padding:12px 14px;margin-bottom:14px;background:rgba(224,160,30,.2);border:1px solid rgba(224,160,30,.45);color:var(--ink);font-size:.82rem;line-height:1.45}
 .notice .actions{margin-top:10px}
+
+/* =========================================================
+   DIÁRIO ALIMENTAR
+   ========================================================= */
+.diario-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.diario-grid .dia-resumo{grid-column:1/-1}
+@media(max-width:900px){.diario-grid{grid-template-columns:1fr}}
+.flip{transform:scaleX(-1)}
+.file-in{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.dia-nav{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dia-titulo{text-align:center}
+.dia-titulo h2{margin:0;font-family:var(--f-disp);font-weight:300}
+.icon-btn:disabled{opacity:.35;cursor:default}
+.dia-extra{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.78rem;color:var(--ink-2);margin-top:10px}
+.dia-extra b{color:var(--ink);font-weight:600}
+.bar.over>i{background:linear-gradient(90deg,#d9822b,#ffd166)}
+body.busy .btn{opacity:.6;pointer-events:none}
+.badge.ok{background:rgba(43,212,106,.14);color:var(--green);border-color:rgba(43,212,106,.35)}
+.meal{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;border:1px solid var(--line);background:rgba(255,255,255,.035);border-radius:18px;padding:12px 14px;margin-bottom:8px}
+.meal-b{min-width:0;display:flex;flex-direction:column;gap:2px}
+.meal-t{display:flex;gap:8px;align-items:center}
+.meal-t b{font-size:.92rem}
+.meal-i{font-size:.8rem;color:var(--text-2);overflow-wrap:anywhere}
+.meal-m{font-size:.72rem;color:var(--muted)}
+.meal-k{text-align:right}
+.meal-k b{font-family:var(--f-disp);font-size:1.4rem;font-weight:300}
+.meal-k span{display:block;font-size:.68rem;color:var(--muted)}
+.meal-k .acts{display:flex;gap:6px;margin-top:6px;justify-content:flex-end}
+.ml-topo{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:end;margin-bottom:12px}
+.ml-topo .field{grid-column:2}
+.ml-foto{width:84px;height:84px;object-fit:cover;border-radius:16px;border:1px solid var(--line-2)}
+.ml-topo:has(.ml-foto.hidden){grid-template-columns:1fr}
+.ml-topo:has(.ml-foto.hidden) .field{grid-column:1}
+.ml-itens{display:grid;gap:8px;margin:10px 0}
+.ml-item{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:10px 12px;border-radius:16px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
+.ml-nome{min-width:0;overflow-wrap:anywhere;font-size:.88rem}
+.ml-sub{font-size:.72rem;color:var(--muted);margin-top:2px}
+.ml-sem{font-size:.72rem;color:var(--red);margin-top:4px}
+.ml-g{display:flex;align-items:center;gap:4px}
+.ml-g input{width:78px;padding:8px 10px;text-align:right}
+.ml-g span{color:var(--muted);font-size:.78rem}
+.ml-busca{display:flex;gap:8px}
+.ml-res{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.ml-totais{margin:14px 0 4px}
+.ml-totais .kcal b{color:var(--text)}
+.ml-totais .kcal span,.ml-totais .dia-extra{color:var(--text-2)}
+.ml-totais .dia-extra b{color:var(--text)}

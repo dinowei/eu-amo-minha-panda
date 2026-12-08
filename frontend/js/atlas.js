@@ -33,7 +33,7 @@ const sign = n => n>0 ? '+' : n<0 ? '−' : '';
 const absFmt = n => fmt(Math.abs(n));
 
 /* ---------- estado ---------- */
-let state = { entries:[], metrics:{}, deleted:[], lastBackup:null, perfil:null };
+let state = { entries:[], metrics:{}, deleted:[], lastBackup:null, perfil:null, refeicoes:[] };
 let localOK = true;
 
 function sanitizeEntry(e){
@@ -65,7 +65,8 @@ function normalizeState(s){
     deleted:Array.isArray(s.deleted) ? s.deleted.slice(-2000) : [], lastBackup:s.lastBackup||null,
     program:SEC.sanitizeProgram(s.program),
     done:SEC.sanitizeDone(s.done),
-    perfil:SEC.sanitizePerfil(s.perfil) };
+    perfil:SEC.sanitizePerfil(s.perfil),
+    refeicoes:SEC.sanitizeRefeicoes(s.refeicoes) };
 }
 function saveLocal(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); localOK = true; }catch{ localOK = false; } }
 function commit(){ saveLocal(); render(); }
@@ -687,12 +688,12 @@ document.addEventListener('keydown', e=>{
   if(e.ctrlKey||e.metaKey||e.altKey) return;
   const tag=(e.target.tagName||'').toLowerCase(); if(tag==='input'||tag==='textarea'||tag==='select'||e.target.isContentEditable) return;
   if(document.querySelector('.overlay.on:not(#menuOv)')) return;
-  const map={'1':'plano','2':'painel','3':'registrar','4':'perfil','5':'historico','6':'dados','n':'registrar','N':'registrar'};
+  const map={'1':'plano','2':'diario','3':'painel','4':'perfil','5':'historico','6':'dados','n':'registrar','N':'registrar'};
   if(map[e.key]){ e.preventDefault(); go(map[e.key]); }
   else if(e.key==='/'){ e.preventDefault(); openSearch(); }
   else if(e.key==='?'){ e.preventDefault(); showOv('menuOv',true); }
 });
-document.querySelector('.tabs').addEventListener('click', e=>{ const t=e.target.closest('.tab'); if(t && t.dataset.tab==='menu'){ showOv('menuOv',true); return; } if(t){ if(editingId && t.dataset.tab!=='registrar') resetForm(); go(t.dataset.tab); } });
+document.querySelector('.tabs').addEventListener('click', e=>{ const t=e.target.closest('.tab'); if(t){ if(editingId && t.dataset.tab!=='registrar') resetForm(); go(t.dataset.tab); } });
 document.addEventListener('click', e=>{
   const t=e.target.closest('[data-plan],[data-quick],[data-open],[data-area],[data-fill],[data-edit],[data-del],[data-goto],[data-close]'); if(!t) return;
   if(t.dataset.plan){ const p=JSON.parse(t.dataset.plan); prefillSpec(p); returnTab='plano'; go('registrar'); setTimeout(()=>$('value').focus(),250); return; }
@@ -732,7 +733,7 @@ let tt; function toast(msg, undo){
 }
 
 /* ---------- backup ---------- */
-function backupJSON(){ return JSON.stringify({app:'Projeto ATLAS — Diário de evolução',version:3,exportedAt:new Date().toISOString(),entries:state.entries,metrics:state.metrics,perfil:state.perfil},null,2); }
+function backupJSON(){ return JSON.stringify({app:'Projeto ATLAS — Diário de evolução',version:3,exportedAt:new Date().toISOString(),entries:state.entries,metrics:state.metrics,perfil:state.perfil,refeicoes:state.refeicoes},null,2); }
 async function download(filename, text, type){
   try{
   }catch(err){ if(err && /declin|cancel|reject/i.test(String(err.code||err.message||''))) return false; }
@@ -740,7 +741,7 @@ async function download(filename, text, type){
   catch{ toast('Download bloqueado aqui — use “Copiar backup”.'); return false; }
 }
 function markBackup(){ state.lastBackup=new Date().toISOString(); commit([]); }
-$('exportBtn').addEventListener('click', async ()=>{ if(!state.entries.length){ toast('Ainda não há dados.'); return; } if(await download(`atlas-backup-${todayISO()}.json`, backupJSON(), 'application/json')){ markBackup(); toast('Backup gerado.'); } });
+$('exportBtn').addEventListener('click', async ()=>{ if(!state.entries.length && !state.refeicoes.length){ toast('Ainda não há dados.'); return; } if(await download(`atlas-backup-${todayISO()}.json`, backupJSON(), 'application/json')){ markBackup(); toast('Backup gerado.'); } });
 $('csvBtn').addEventListener('click', async ()=>{
   if(!state.entries.length){ toast('Ainda não há dados.'); return; }
   const q=SEC.csvCell;
@@ -749,7 +750,7 @@ $('csvBtn').addEventListener('click', async ()=>{
   if(await download(`atlas-evolucao-${todayISO()}.csv`, '﻿'+lines.join('\r\n'), 'text/csv;charset=utf-8')) toast('Planilha gerada.');
 });
 $('copyBtn').addEventListener('click', async ()=>{
-  if(!state.entries.length){ toast('Ainda não há dados.'); return; }
+  if(!state.entries.length && !state.refeicoes.length){ toast('Ainda não há dados.'); return; }
   try{ await navigator.clipboard.writeText(backupJSON()); markBackup(); toast('Backup copiado. Cole num e-mail ou nota.'); }
   catch{ $('pasteWrap').classList.remove('hidden'); $('pasteArea').value=backupJSON(); $('pasteArea').select(); toast('Selecionei o texto — copie manualmente.'); }
 });
@@ -758,14 +759,16 @@ function importText(text){
   const list = Array.isArray(data)?data:(data && Array.isArray(data.entries) ? data.entries : []);
   if(list.length > SEC.LIMITS.importEntries){ toast('Backup com medições demais para importar.'); return; }
   const incoming = list.map(sanitizeEntry).filter(Boolean);
-  if(!incoming.length){ toast('Nenhuma medição válida encontrada.'); return; }
+  const mealsIn = data && !Array.isArray(data) ? SEC.sanitizeRefeicoes(data.refeicoes) : [];
+  if(!incoming.length && !mealsIn.length){ toast('Nenhuma medição ou refeição válida encontrada.'); return; }
   const ids=new Set(state.entries.map(e=>e.id)); const sig=e=>`${e.date}|${keyOf(e.name,e.unit)}|${e.value}`; const sigs=new Set(state.entries.map(sig));
   const fresh = incoming.filter(e=>!ids.has(e.id) && !sigs.has(sig(e)));
   const dup = incoming.length-fresh.length;
-  ask('Importar backup?', `${fresh.length} medição(ões) nova(s)${dup?` · ${dup} repetida(s) serão ignoradas`:''}. Seus registros atuais são mantidos.`, 'Importar').then(ok=>{
+  ask('Importar backup?', `${fresh.length} medição(ões) nova(s)${mealsIn.length?` · ${mealsIn.length} refeição(ões)`:''}${dup?` · ${dup} repetida(s) serão ignoradas`:''}. Seus registros atuais são mantidos.`, 'Importar').then(ok=>{
     if(!ok) return;
     const del=new Set(fresh.map(e=>e.id)); state.deleted=state.deleted.filter(x=>!del.has(x));
     state.entries.push(...fresh);
+    if(data && !Array.isArray(data)){ const ids2=new Set(state.refeicoes.map(m=>m.id)); SEC.sanitizeRefeicoes(data.refeicoes).forEach(m=>{ if(!ids2.has(m.id)) state.refeicoes.push(m); }); }
     if(data && !Array.isArray(data) && !state.perfil){ const pf=SEC.sanitizePerfil(data.perfil); if(pf) state.perfil=pf; }
     if(data && !Array.isArray(data)) Object.entries(SEC.sanitizeMetrics(data.metrics)).forEach(([k,v])=>{ if(!state.metrics[k]) state.metrics[k]=v; });
     commit([...new Set(fresh.map(e=>e.date.slice(0,4)))]); $('pasteArea').value=''; $('pasteWrap').classList.add('hidden');
@@ -794,6 +797,6 @@ $('logoutBtn').addEventListener('click', async ()=>{ try{ await fetch('/api/logo
 /* ---------- início ---------- */
 state = loadLocal();
 initModules(); fillCategories(); resetForm(); setPill(localOK?'local':'nostore'); render();
-const startTab = (location.hash||'').slice(1); go(['plano','painel','registrar','perfil','historico','dados'].includes(startTab) ? startTab : 'plano');
+const startTab = (location.hash||'').slice(1); go(['plano','diario','painel','registrar','perfil','historico','dados'].includes(startTab) ? startTab : 'plano');
 if(document.fonts && document.fonts.ready) document.fonts.ready.then(moveTabInd);
 })();
