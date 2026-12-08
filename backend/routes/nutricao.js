@@ -9,6 +9,7 @@ const { rateLimit } = require('../middleware/security');
 const { carregarArquivo } = require('../lib/taco');
 const N = require('../lib/nutricao');
 const Rot = require('../../shared/rotulo');
+const Perg = require('../../shared/pergunta');
 const path = require('node:path');
 const { criarCadeia, logArquivo, ErroCadeia } = require('../lib/cadeia');
 
@@ -88,6 +89,34 @@ router.post('/analisar', limite, async (req, res) => {
   } catch (err) {
     if (err instanceof ErroCadeia) return res.status(err.status).json(err.voltaEmS ? { error: err.message, volta_em_s: err.voltaEmS } : { error: err.message });
     console.error('nutricao error:', err && err.message);   // nunca registra foto, texto ou chave
+    res.status(500).json({ error: 'Erro interno.' });
+  }
+});
+
+/* POST /api/nutricao/pergunta — "Pergunte ao ATLAS". Número = código; o resto = IA com RESUMO agregado.
+   Médico/diagnóstico/prescrição: resposta fixa, sem IA. Mesma corrente de modelos e mesmo disjuntor. */
+const limitePergunta = rateLimit({ windowMs: 60 * 60 * 1000, max: 40 });
+const SISTEMA_PERGUNTA = 'Você é o ATLAS, assistente de treino e alimentação de uma pessoa só. Responda em português do Brasil, em no máximo 5 frases curtas. ' +
+  'Use APENAS os números do resumo recebido; nunca invente números nem dados que não estão no resumo. ' +
+  'Fale de hábitos de treino, calorias, proteína, água e progressão de carga. NÃO faça diagnóstico, NÃO prescreva remédios, suplementos, doses nem dietas extremas, ' +
+  'NÃO sugira cortar água, jejum prolongado ou déficits extremos. Se a pergunta for de saúde/médica, diga para procurar um médico ou nutricionista.';
+
+router.post('/pergunta', limitePergunta, async (req, res) => {
+  try {
+    const { pergunta, resumo } = req.body || {};
+    if (typeof pergunta !== 'string' || pergunta.trim().length < 3) return res.status(400).json({ error: 'Escreva a pergunta.' });
+    const p = pergunta.trim().slice(0, Perg.MAX_PERGUNTA);
+    if (Perg.bloqueada(p)) return res.json({ resposta: Perg.AVISO_MEDICO, origem: 'regra' });
+    const r = Perg.limparResumo(resumo);                       // só números conhecidos; o resto é descartado
+    const exata = Perg.responderPorCodigo(p, r);
+    if (exata) return res.json({ resposta: exata, origem: 'codigo' });
+    const mensagens = [{ role: 'system', content: SISTEMA_PERGUNTA }, { role: 'user', content: 'Resumo da pessoa:\n' + (Perg.resumoParaIA(r) || '(sem dados hoje)') + '\n\nPergunta: ' + p }];
+    const interpretar = texto => { const t = typeof texto === 'string' ? texto.trim() : ''; return Perg.respostaSegura(t) ? { valor: t } : { erro: 'validacao' }; };
+    const { valor, modelo } = await cadeia.executar({ cadeia: secrets.NUTRI_CHAIN_TEXTO, mensagens, interpretar, tipo: 'pergunta' });
+    res.json({ resposta: valor, origem: 'ia', modelo });
+  } catch (err) {
+    if (err instanceof ErroCadeia) return res.status(err.status).json(err.voltaEmS ? { error: err.message, volta_em_s: err.voltaEmS } : { error: err.message });
+    console.error('pergunta error:', err && err.message);
     res.status(500).json({ error: 'Erro interno.' });
   }
 });

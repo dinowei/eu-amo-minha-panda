@@ -113,6 +113,13 @@
         <div class="eyebrow">Peso de hoje · último: <span id="hjPesoAtual">sem registro</span></div>
         <div class="ac-reg"><input id="hjPesoIn" type="number" inputmode="decimal" min="30" max="300" step="0.1" placeholder="Ex.: 78,4" aria-label="Peso de hoje em kg" /><button class="btn" id="hjPesoBtn" type="button">Registrar peso</button></div>
       </section>
+      <section class="panel glass-strong" id="pgCard">
+        <div class="eyebrow">Pergunte ao ATLAS</div>
+        <p class="hint">Números saem direto das suas contas. O resto vai à IA só com um resumo, sem fotos nem nomes. Não faço diagnóstico nem prescrição.</p>
+        <div class="chips" id="pgChips"><button class="chip" type="button" data-q="Quantas calorias faltam hoje?">Calorias que faltam</button><button class="chip" type="button" data-q="Quanta proteína falta?">Proteína</button><button class="chip" type="button" data-q="Quantos treinos fiz na semana?">Treinos da semana</button></div>
+        <div class="ac-reg"><input id="pgIn" type="text" maxlength="300" placeholder="Ex.: como melhorar meu treino de costas?" aria-label="Pergunta" /><button class="btn" id="pgBtn" type="button">Perguntar</button></div>
+        <div id="pgResp" class="pg-resp" aria-live="polite"></div>
+      </section>
       <section class="panel frost">
         <div class="eyebrow">Treino de hoje</div>
         <div id="hjTreino"></div>
@@ -916,6 +923,7 @@
 <script src="js/fila.js"></script>
 <script src="js/diario.js"></script>
 <script src="shared/treino.js"></script>
+<script src="shared/pergunta.js"></script>
 <script src="js/treino.js"></script>
 <script src="js/calendario.js"></script>
 <script src="js/hoje.js"></script>
