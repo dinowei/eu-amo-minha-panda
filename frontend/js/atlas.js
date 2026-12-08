@@ -677,7 +677,7 @@ function deleteEntry(id){
 }
 
 /* ---------- navegação e eventos ---------- */
-let curTab = 'plano';
+let curTab = 'hoje';
 function moveTabInd(){
   const t=document.querySelector('.tab[aria-selected="true"]'), ind=document.querySelector('.tab-ind'); if(!ind) return;
   ind.classList.toggle('off', !t); if(!t) return;
@@ -708,7 +708,7 @@ document.addEventListener('keydown', e=>{
   if(e.ctrlKey||e.metaKey||e.altKey) return;
   const tag=(e.target.tagName||'').toLowerCase(); if(tag==='input'||tag==='textarea'||tag==='select'||e.target.isContentEditable) return;
   if(document.querySelector('.overlay.on:not(#menuOv)')) return;
-  const map={'1':'plano','2':'diario','3':'treino','4':'painel','5':'perfil','6':'historico','7':'dados','n':'registrar','N':'registrar'};
+  const map={'1':'hoje','2':'diario','3':'treino','4':'painel','5':'perfil','6':'historico','7':'dados','8':'plano','n':'registrar','N':'registrar'};
   if(map[e.key]){ e.preventDefault(); go(map[e.key]); }
   else if(e.key==='/'){ e.preventDefault(); openSearch(); }
   else if(e.key==='?'){ e.preventDefault(); showOv('menuOv',true); }
@@ -817,6 +817,6 @@ $('logoutBtn').addEventListener('click', async ()=>{ try{ await fetch('/api/logo
 /* ---------- início ---------- */
 state = loadLocal();
 initModules(); fillCategories(); resetForm(); setPill(localOK?'local':'nostore'); render();
-const startTab = (location.hash||'').slice(1); go(['plano','diario','treino','painel','registrar','perfil','historico','dados'].includes(startTab) ? startTab : 'plano');
+const startTab = (location.hash||'').slice(1); go(['hoje','plano','diario','treino','painel','registrar','perfil','historico','dados'].includes(startTab) ? startTab : 'hoje');
 if(document.fonts && document.fonts.ready) document.fonts.ready.then(moveTabInd);
 })();

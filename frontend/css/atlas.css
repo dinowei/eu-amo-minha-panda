@@ -763,3 +763,14 @@ body.busy .btn{opacity:.6;pointer-events:none}
 .cal-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--muted-2)}
 .cal-dot.ok{background:#7bd88f}.cal-dot.fora{background:#f08a6a}.cal-dot.treino{background:#c8f169;border-radius:2px}.cal-dot.plano{background:transparent;border:1px solid #c8f169}
 .cal-leg{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+
+/* ===== Bloco E: aba Hoje ===== */
+.hoje-grid{display:grid;gap:14px}
+.hj-mc{margin-bottom:12px}
+.hj-mc .mc-top b{font-size:1.15rem}
+.hoje-grid .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.hoje-grid .ac-reg{display:grid;gap:10px;margin-top:8px}
+.hoje-grid .panel:not(.frost) .mc-top{color:var(--text)}
+.hoje-grid .panel:not(.frost) .mc-top em{color:var(--muted)}
+.hoje-grid .panel:not(.frost) .bar{background:rgba(255,255,255,.1)}
+.hoje-grid .frost p{margin:0 0 6px;color:var(--ink)}
