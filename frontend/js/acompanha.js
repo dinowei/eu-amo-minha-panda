@@ -67,7 +67,8 @@
     const hoje = todayISO(), out = [];
     for (let i = n - 1; i >= 0; i--) {
       const d = addDays(hoje, -i), t = ctx.mods.diario ? ctx.mods.diario.totalDoDia(d) : { kcal: 0, proteina: 0 };
-      out.push({ date: d, kcal: t.kcal, proteina: t.proteina });
+      const mm = ctx.mods.perfil ? ctx.mods.perfil.metaDoDia(d) : null;   // a meta que valia NAQUELE dia
+      out.push({ date: d, kcal: t.kcal, proteina: t.proteina, meta: mm ? mm.calorias : null, metaProt: mm ? mm.proteina_g : null });
     }
     return out;
   }
@@ -79,12 +80,20 @@
     for (let i = 0; i <= 3; i++) { const v = max * i / 3, yy = y(v); s += `<line x1="${L}" x2="${W - R}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="rgba(255,255,255,.07)"/><text x="${L - 6}" y="${(yy + 3.5).toFixed(1)}" fill="#7c837d" font-size="10" text-anchor="end">${fmt(Math.round(v))}</text>`; }
     dias.forEach((d, i) => {
       if (d.kcal <= 0) return;
-      const st = meta ? A.aderenciaDia(d.kcal, meta) : 'dentro';
+      const st = d.meta ? A.aderenciaDia(d.kcal, d.meta) : 'dentro';
       const cor = st === 'dentro' ? '#b6f23a' : st === 'acima' ? '#ffd166' : '#7c837d';
       const x = L + i * bw + bw * 0.18, h = (H - B) - y(d.kcal);
       s += `<rect x="${x.toFixed(1)}" y="${y(d.kcal).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${cor}"><title>${fmtShort(d.date)} · ${fmt(d.kcal)} kcal</title></rect>`;
     });
-    if (meta) { const gy = y(meta); s += `<line x1="${L}" x2="${W - R}" y1="${gy.toFixed(1)}" y2="${gy.toFixed(1)}" stroke="#ffd166" stroke-dasharray="5 4" stroke-width="1.4"/><text x="${W - R}" y="${(gy - 5).toFixed(1)}" fill="#ffd166" font-size="10" text-anchor="end">meta ${fmt(meta)}</text>`; }
+    // linha da meta em degraus: cada dia usa a meta vigente naquele dia
+    let ult = null;
+    dias.forEach((d, i) => {
+      if (!d.meta) return;
+      const gy = y(d.meta), x1 = L + i * bw, x2 = x1 + bw;
+      s += `<line x1="${x1.toFixed(1)}" x2="${x2.toFixed(1)}" y1="${gy.toFixed(1)}" y2="${gy.toFixed(1)}" stroke="#ffd166" stroke-dasharray="5 4" stroke-width="1.4"/>`;
+      ult = d.meta;
+    });
+    if (ult) s += `<text x="${W - R}" y="${(y(ult) - 5).toFixed(1)}" fill="#ffd166" font-size="10" text-anchor="end">meta ${fmt(ult)}</text>`;
     s += `<text x="${L}" y="${H - 7}" fill="#7c837d" font-size="10">${fmtShort(dias[0].date)}</text><text x="${W - R}" y="${H - 7}" fill="#7c837d" font-size="10" text-anchor="end">hoje</text></svg>`;
     return s;
   }
@@ -92,7 +101,7 @@
     const m = metas();
     if (!m) return '<p class="hint small">Configure o <a href="#" class="lnk" data-goto="perfil">Perfil</a> para acompanhar a aderência às metas.</p>';
     const sete = diasKcal(7), r = A.resumoDias(sete, m.calorias);
-    const prot = sete.filter(d => d.proteina >= m.proteina_g * 0.9).length;
+    const prot = sete.filter(d => d.metaProt && d.proteina >= d.metaProt * 0.9).length;
     const hoje = todayISO(), ini = addDays(hoje, -6);
     const treinos = getState().treinos.filter(t => t.date >= ini && t.date <= hoje).length;
     return `<div class="pf-stats ac-stats">

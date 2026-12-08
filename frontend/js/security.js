@@ -78,8 +78,25 @@
   /* perfil: enums fixos e números dentro de faixas; qualquer outra coisa é descartada. */
   const SEXOS = new Set(['m', 'f']);
   const ATIVIDADES = new Set(['sedentario', 'leve', 'moderado', 'intenso', 'muito_intenso']);
-  const OBJETIVOS = new Set(['perder', 'ganhar', 'recomposicao', 'competicao', 'foco_musculo']);
+  const OBJETIVOS = new Set(['perder', 'ganhar', 'recomposicao', 'competicao', 'foco_musculo', 'manutencao']);
+  const MUSCULOS = new Set(['peito', 'costas', 'ombros', 'biceps', 'triceps', 'antebraco', 'abdomen', 'quadriceps', 'posterior', 'gluteos', 'panturrilha', 'trapezio']);
   const inRange = (v, lo, hi) => { const n = Number(v); return v !== '' && v !== null && v !== undefined && Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
+  function sanitizeMetaManual(o) {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+    const cal = inRange(o.calorias, 500, 10000), p = inRange(o.proteina_g, 0, 600), c = inRange(o.carbo_g, 0, 1500), g = inRange(o.gordura_g, 0, 500);
+    return cal === null || p === null || c === null || g === null ? null : { calorias: Math.round(cal), proteina_g: Math.round(p), carbo_g: Math.round(c), gordura_g: Math.round(g) };
+  }
+  /* histórico de metas (uma entrada por mudança; "desde" = primeiro dia em que a meta vale) */
+  function sanitizeMetasHist(list) {
+    if (!Array.isArray(list)) return [];
+    const por = new Map();
+    for (const h of list.slice(-1000)) {
+      if (!h || typeof h !== 'object' || !ISO.test(String(h.desde || '')) || !OBJETIVOS.has(h.objetivo)) continue;
+      const m = sanitizeMetaManual(h); if (!m) continue;
+      por.set(h.desde, { desde: h.desde, ...m, objetivo: h.objetivo, origem: h.origem === 'manual' ? 'manual' : 'auto', peso_kg: inRange(h.peso_kg, 30, 300) });
+    }
+    return [...por.values()].sort((a, b) => a.desde.localeCompare(b.desde)).slice(-500);
+  }
   function sanitizePerfil(p) {
     if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
     const idade = inRange(p.idade, 18, 90), altura = inRange(p.altura_cm, 120, 230), peso = inRange(p.peso_kg, 30, 300);
@@ -90,6 +107,10 @@
       idade: Math.round(idade), altura_cm: Math.round(altura), peso_kg: peso,
       peso_alvo_kg: inRange(p.peso_alvo_kg, 30, 300),
       prazo_semanas: prazo === null ? null : Math.round(prazo),
+      musculo_foco: MUSCULOS.has(p.musculo_foco) ? p.musculo_foco : null,
+      data_competicao: ISO.test(String(p.data_competicao || '')) ? p.data_competicao : null,
+      override: sanitizeMetaManual(p.override),
+      peso_ref_kg: inRange(p.peso_ref_kg, 30, 300),
       agua_meta_ml: Math.round(inRange(p.agua_meta_ml, 500, 10000) ?? 2000),
       treinos_semana: Math.round(inRange(p.treinos_semana, 1, 7) ?? 3),
       atualizado: ISO.test(String(p.atualizado || '')) ? p.atualizado : null
@@ -242,5 +263,5 @@
     return out;
   }
 
-  return { LIMITS, safeParse, csvCell, sanitizeMetrics, sanitizeDone, sanitizeProgram, sanitizePerfil, sanitizeRefeicoes, sanitizeAlimentos, sanitizeCombos, sanitizeAgua, sanitizeModelos, sanitizeAtivo, sanitizeTreinos };
+  return { LIMITS, safeParse, csvCell, sanitizeMetrics, sanitizeDone, sanitizeProgram, sanitizePerfil, sanitizeMetasHist, sanitizeRefeicoes, sanitizeAlimentos, sanitizeCombos, sanitizeAgua, sanitizeModelos, sanitizeAtivo, sanitizeTreinos };
 });

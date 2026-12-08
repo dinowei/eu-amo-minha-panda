@@ -59,7 +59,7 @@
   function resumoDias(dias, meta, tol = 0.1) {
     let registrados = 0, dentro = 0;
     for (const d of dias) {
-      const s = aderenciaDia(d && d.kcal, meta, tol);
+      const s = aderenciaDia(d && d.kcal, d && Number.isFinite(d.meta) ? d.meta : meta, tol);
       if (s !== 'sem_registro') registrados++;
       if (s === 'dentro') dentro++;
     }

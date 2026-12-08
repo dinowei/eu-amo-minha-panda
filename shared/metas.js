@@ -14,13 +14,13 @@
 
   const KCAL_POR_KG = 7700;
   const ATIVIDADE = { sedentario: 1.2, leve: 1.375, moderado: 1.55, intenso: 1.725, muito_intenso: 1.9 };
-  const OBJETIVOS = ['perder', 'ganhar', 'recomposicao', 'competicao', 'foco_musculo'];
+  const OBJETIVOS = ['perder', 'ganhar', 'recomposicao', 'competicao', 'foco_musculo', 'manutencao'];
   const RITMO = { // % do peso por semana
     perder: { min: 0.5, max: 1.0, padrao: 0.75 },
     ganhar: { min: 0.25, max: 0.5, padrao: 0.35 }
   };
   const PISO = { m: 1500, f: 1200 };
-  const PROTEINA_G_KG = { perder: 2.0, ganhar: 1.8, recomposicao: 2.0, competicao: 2.0, foco_musculo: 1.9 };
+  const PROTEINA_G_KG = { perder: 2.0, ganhar: 1.8, recomposicao: 2.0, competicao: 2.0, foco_musculo: 1.9, manutencao: 1.8 };
   const LIMITES = { idade: [18, 90], altura_cm: [120, 230], peso_kg: [30, 300], prazo_semanas: [1, 260] };
 
   const r0 = n => Math.round(n);
@@ -86,7 +86,7 @@
     if (temAlvo) {
       if (d.objetivo === 'perder' && d.peso_alvo_kg >= d.peso_kg) erros.push({ campo: 'peso_alvo_kg', codigo: 'objetivo_incoerente', texto: 'Para perder peso, o peso-alvo precisa ser menor que o atual.' });
       if ((d.objetivo === 'ganhar' || d.objetivo === 'foco_musculo') && d.peso_alvo_kg <= d.peso_kg) erros.push({ campo: 'peso_alvo_kg', codigo: 'objetivo_incoerente', texto: 'Para ganhar massa, o peso-alvo precisa ser maior que o atual.' });
-      if (d.objetivo === 'recomposicao') avisos.push({ codigo: 'alvo_ignorado', nivel: 'info', texto: 'Na recomposição o peso fica estável; o peso-alvo foi ignorado.' });
+      if (d.objetivo === 'recomposicao' || d.objetivo === 'manutencao') avisos.push({ codigo: 'alvo_ignorado', nivel: 'info', texto: 'Nesse objetivo o peso fica estável; o peso-alvo foi ignorado.' });
       const imcAlvo = imc(d.peso_alvo_kg, d.altura_cm);
       if (imcAlvo < 18.5) erros.push({ campo: 'peso_alvo_kg', codigo: 'alvo_abaixo_do_saudavel', texto: 'Esse peso-alvo corresponde a IMC abaixo de 18,5 (abaixo do peso). Escolha um alvo mais alto.' });
     }
@@ -98,7 +98,7 @@
     const gasto = tmb * ATIVIDADE[d.atividade];
 
     /* ritmo */
-    const diff = temAlvo && d.objetivo !== 'recomposicao' && direcao !== 'manter' ? Math.abs(d.peso_alvo_kg - d.peso_kg) : null;
+    const diff = temAlvo && d.objetivo !== 'recomposicao' && d.objetivo !== 'manutencao' && direcao !== 'manter' ? Math.abs(d.peso_alvo_kg - d.peso_kg) : null;
     let ritmoPct = 0, semanas = null, prazo = { pedido: temPrazo ? d.prazo_semanas : null, inviavel: false, realista_semanas: null, minimo_semanas: null };
 
     if (direcao !== 'manter') {

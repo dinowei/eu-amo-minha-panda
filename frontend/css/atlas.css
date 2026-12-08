@@ -731,3 +731,13 @@ body.busy .btn{opacity:.6;pointer-events:none}
 .agua-acoes input{width:90px;min-height:44px}
 .agua-acoes .btn{min-height:44px}
 @media (max-width:420px){.rg-menu{grid-template-columns:1fr}}
+
+/* Perfil: metas manuais, recálculo, competição, histórico */
+.chk-lbl{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600;cursor:pointer}
+.chk-lbl input{width:22px;height:22px}
+.pf-banner{margin:0 0 12px;padding:12px;border:1px solid var(--green);border-radius:14px;font-size:.88rem}
+.pf-banner .actions{margin-top:8px}
+.pf-comp b{color:var(--green)}
+.pf-hist{margin-top:14px;font-size:.82rem}
+.pf-hist li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line-2);list-style:none}
+.pf-hist ul{padding:0;margin:6px 0 0}
