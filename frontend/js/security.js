@@ -71,5 +71,24 @@
     return { start: p.start, t: Number.isFinite(Number(p.t)) ? Number(p.t) : 0 };
   }
 
-  return { LIMITS, safeParse, csvCell, sanitizeMetrics, sanitizeDone, sanitizeProgram };
+  /* perfil: enums fixos e números dentro de faixas; qualquer outra coisa é descartada. */
+  const SEXOS = new Set(['m', 'f']);
+  const ATIVIDADES = new Set(['sedentario', 'leve', 'moderado', 'intenso', 'muito_intenso']);
+  const OBJETIVOS = new Set(['perder', 'ganhar', 'recomposicao', 'competicao', 'foco_musculo']);
+  const inRange = (v, lo, hi) => { const n = Number(v); return v !== '' && v !== null && v !== undefined && Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
+  function sanitizePerfil(p) {
+    if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+    const idade = inRange(p.idade, 18, 90), altura = inRange(p.altura_cm, 120, 230), peso = inRange(p.peso_kg, 30, 300);
+    if (!SEXOS.has(p.sexo) || !ATIVIDADES.has(p.atividade) || !OBJETIVOS.has(p.objetivo) || idade === null || altura === null || peso === null) return null;
+    const prazo = inRange(p.prazo_semanas, 1, 260);
+    return {
+      sexo: p.sexo, atividade: p.atividade, objetivo: p.objetivo,
+      idade: Math.round(idade), altura_cm: Math.round(altura), peso_kg: peso,
+      peso_alvo_kg: inRange(p.peso_alvo_kg, 30, 300),
+      prazo_semanas: prazo === null ? null : Math.round(prazo),
+      atualizado: ISO.test(String(p.atualizado || '')) ? p.atualizado : null
+    };
+  }
+
+  return { LIMITS, safeParse, csvCell, sanitizeMetrics, sanitizeDone, sanitizeProgram, sanitizePerfil };
 });

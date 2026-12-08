@@ -552,3 +552,32 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .acts.flush{margin:0}
 .empty.wide{grid-column:1/-1}
 .actions.center{justify-content:center}
+
+/* =========================================================
+   PERFIL E METAS
+   ========================================================= */
+.tab-ind.off{opacity:0}
+.perfil-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:18px;align-items:start}
+@media(max-width:900px){.perfil-grid{grid-template-columns:1fr}}
+.hint.small{font-size:.74rem;margin:14px 0 0}
+.kcal{display:flex;align-items:baseline;gap:10px;margin:10px 0 16px}
+.kcal b{font-family:var(--f-disp);font-weight:300;font-size:3.4rem;letter-spacing:-.04em;line-height:1;color:var(--ink)}
+.kcal span{color:var(--ink-2);font-size:.9rem;font-weight:600}
+.macros{display:grid;gap:12px;margin-bottom:16px}
+.mc-top{display:flex;gap:10px;align-items:baseline;font-size:.84rem;color:var(--ink)}
+.mc-top span{font-weight:600;flex:1}
+.mc-top b{font-family:var(--f-disp);font-weight:400}
+.mc-top em{font-style:normal;color:var(--ink-2);font-size:.72rem;min-width:34px;text-align:right}
+.frost .bar{background:rgba(0,0,0,.12)}
+.bar.thin{height:5px;margin:6px 0 0}
+.pf-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:6px 0 4px}
+.frost .stat{background:rgba(255,255,255,.55);border-color:rgba(0,0,0,.08)}
+.frost .stat .k,.frost .stat .d{color:var(--ink-2)}
+.frost .stat .v{color:var(--ink)}
+.warns{margin:14px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.warns li{border-radius:12px;padding:10px 12px;font-size:.8rem;line-height:1.4;color:var(--ink)}
+.warn-hi{background:rgba(214,64,64,.16);border:1px solid rgba(214,64,64,.35)}
+.warn-md{background:rgba(224,160,30,.18);border:1px solid rgba(224,160,30,.4)}
+.warn-lo{background:rgba(0,0,0,.06);border:1px solid rgba(0,0,0,.08)}
+.notice{border-radius:14px;padding:12px 14px;margin-bottom:14px;background:rgba(224,160,30,.2);border:1px solid rgba(224,160,30,.45);color:var(--ink);font-size:.82rem;line-height:1.45}
+.notice .actions{margin-top:10px}

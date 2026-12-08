@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const KEY = 'atlas_evolucao_v2', OLD_KEY = 'atlas_evolucao_v1';
+const KEY = 'atlas_v3', V2_KEY = 'atlas_evolucao_v2', OLD_KEY = 'atlas_evolucao_v1';
 const AREAS = ['Força','Cardiorrespiratório','Trilha / outdoor','Mobilidade','Corpo','Natação (opcional)','Outro'];
 const KNOWN_UNITS = ['kg','reps','min','km','m','cm','s','bpm','nível','%'];
 const SUGGEST = {'Peso corporal':['Corpo','kg'],'Cintura':['Corpo','cm'],'Leg press':['Força','kg'],'Supino máquina':['Força','kg'],
@@ -33,7 +33,7 @@ const sign = n => n>0 ? '+' : n<0 ? '−' : '';
 const absFmt = n => fmt(Math.abs(n));
 
 /* ---------- estado ---------- */
-let state = { entries:[], metrics:{}, deleted:[], lastBackup:null };
+let state = { entries:[], metrics:{}, deleted:[], lastBackup:null, perfil:null };
 let localOK = true;
 
 function sanitizeEntry(e){
@@ -51,8 +51,11 @@ function loadLocal(){
   try{
     const raw = localStorage.getItem(KEY);
     if(raw){ const s = SEC.safeParse(raw, 20*1024*1024); return normalizeState(s); }
+    // migração automática: v2 (ou v1) -> v3. As chaves antigas ficam intactas como cópia de segurança.
+    const v2 = localStorage.getItem(V2_KEY);
+    if(v2){ const m = normalizeState(SEC.safeParse(v2, 20*1024*1024)); try{ localStorage.setItem(KEY, JSON.stringify(m)); }catch{} return m; }
     const old = SEC.safeParse(localStorage.getItem(OLD_KEY)||'[]', 20*1024*1024);
-    if(Array.isArray(old) && old.length) return normalizeState({entries:old});
+    if(Array.isArray(old) && old.length){ const m = normalizeState({entries:old}); try{ localStorage.setItem(KEY, JSON.stringify(m)); }catch{} return m; }
   }catch{ localOK = false; }
   return normalizeState({});
 }
@@ -61,7 +64,8 @@ function normalizeState(s){
     metrics:SEC.sanitizeMetrics(s.metrics),
     deleted:Array.isArray(s.deleted) ? s.deleted.slice(-2000) : [], lastBackup:s.lastBackup||null,
     program:SEC.sanitizeProgram(s.program),
-    done:SEC.sanitizeDone(s.done) };
+    done:SEC.sanitizeDone(s.done),
+    perfil:SEC.sanitizePerfil(s.perfil) };
 }
 function saveLocal(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); localOK = true; }catch{ localOK = false; } }
 function commit(){ saveLocal(); render(); }
@@ -519,7 +523,18 @@ function render(){
   if(openKey) renderDetail(map);
   renderPlan();
   updateCtx();
+  renderModules();
 }
+
+/* ---------- módulos (cada tela nova é um arquivo em js/) ---------- */
+const mods = {};
+function addEntry(o){ const e = sanitizeEntry({...o, id:uid(), createdAt:Date.now(), updatedAt:Date.now()}); if(e) state.entries.push(e); return e; }
+function initModules(){
+  const ctx = { $, esc, fmt, fmtDate, fmtShort, todayISO, ts, addDays, daysAgo, ico, SEC, uid, toast, ask, go, showOv,
+    getState:()=>state, save:()=>commit(), addEntry, mods };
+  (window.AtlasModules||[]).forEach(f=>{ try{ const m=f(ctx); if(m) mods[f.name]=m; }catch(err){ console.error('módulo falhou:', f.name, err); } });
+}
+function renderModules(){ Object.values(mods).forEach(m=>{ try{ m.render && m.render(); }catch(err){ console.error(err); } }); }
 
 /* ---------- detalhe ---------- */
 function openDetail(k){ openKey=k; render(); showOv('detailOv',true); }
@@ -643,7 +658,8 @@ function deleteEntry(id){
 /* ---------- navegação e eventos ---------- */
 let curTab = 'plano';
 function moveTabInd(){
-  const t=document.querySelector('.tab[aria-selected="true"]'), ind=document.querySelector('.tab-ind'); if(!t||!ind) return;
+  const t=document.querySelector('.tab[aria-selected="true"]'), ind=document.querySelector('.tab-ind'); if(!ind) return;
+  ind.classList.toggle('off', !t); if(!t) return;
   ind.style.width = t.offsetWidth+'px'; ind.style.transform = `translateX(${t.offsetLeft}px)`;
 }
 function go(tab){
@@ -671,12 +687,12 @@ document.addEventListener('keydown', e=>{
   if(e.ctrlKey||e.metaKey||e.altKey) return;
   const tag=(e.target.tagName||'').toLowerCase(); if(tag==='input'||tag==='textarea'||tag==='select'||e.target.isContentEditable) return;
   if(document.querySelector('.overlay.on:not(#menuOv)')) return;
-  const map={'1':'plano','2':'painel','3':'registrar','4':'historico','5':'dados','n':'registrar','N':'registrar'};
+  const map={'1':'plano','2':'painel','3':'registrar','4':'perfil','5':'historico','6':'dados','n':'registrar','N':'registrar'};
   if(map[e.key]){ e.preventDefault(); go(map[e.key]); }
   else if(e.key==='/'){ e.preventDefault(); openSearch(); }
   else if(e.key==='?'){ e.preventDefault(); showOv('menuOv',true); }
 });
-document.querySelector('.tabs').addEventListener('click', e=>{ const t=e.target.closest('.tab'); if(t){ if(editingId && t.dataset.tab!=='registrar') resetForm(); go(t.dataset.tab); } });
+document.querySelector('.tabs').addEventListener('click', e=>{ const t=e.target.closest('.tab'); if(t && t.dataset.tab==='menu'){ showOv('menuOv',true); return; } if(t){ if(editingId && t.dataset.tab!=='registrar') resetForm(); go(t.dataset.tab); } });
 document.addEventListener('click', e=>{
   const t=e.target.closest('[data-plan],[data-quick],[data-open],[data-area],[data-fill],[data-edit],[data-del],[data-goto],[data-close]'); if(!t) return;
   if(t.dataset.plan){ const p=JSON.parse(t.dataset.plan); prefillSpec(p); returnTab='plano'; go('registrar'); setTimeout(()=>$('value').focus(),250); return; }
@@ -716,7 +732,7 @@ let tt; function toast(msg, undo){
 }
 
 /* ---------- backup ---------- */
-function backupJSON(){ return JSON.stringify({app:'Projeto ATLAS — Diário de evolução',version:2,exportedAt:new Date().toISOString(),entries:state.entries,metrics:state.metrics},null,2); }
+function backupJSON(){ return JSON.stringify({app:'Projeto ATLAS — Diário de evolução',version:3,exportedAt:new Date().toISOString(),entries:state.entries,metrics:state.metrics,perfil:state.perfil},null,2); }
 async function download(filename, text, type){
   try{
   }catch(err){ if(err && /declin|cancel|reject/i.test(String(err.code||err.message||''))) return false; }
@@ -750,6 +766,7 @@ function importText(text){
     if(!ok) return;
     const del=new Set(fresh.map(e=>e.id)); state.deleted=state.deleted.filter(x=>!del.has(x));
     state.entries.push(...fresh);
+    if(data && !Array.isArray(data) && !state.perfil){ const pf=SEC.sanitizePerfil(data.perfil); if(pf) state.perfil=pf; }
     if(data && !Array.isArray(data)) Object.entries(SEC.sanitizeMetrics(data.metrics)).forEach(([k,v])=>{ if(!state.metrics[k]) state.metrics[k]=v; });
     commit([...new Set(fresh.map(e=>e.date.slice(0,4)))]); $('pasteArea').value=''; $('pasteWrap').classList.add('hidden');
     toast(`${fresh.length} medição(ões) importada(s).`);
@@ -772,9 +789,11 @@ $('deleteAllBtn').addEventListener('click', async ()=>{
   state.deleted.push(...state.entries.map(e=>e.id)); state.entries=[]; state.metrics={}; resetForm(); commit(years); toast('Todos os dados foram apagados.');
 });
 
+$('logoutBtn').addEventListener('click', async ()=>{ try{ await fetch('/api/logout',{method:'POST',credentials:'same-origin'}); }catch{} location.replace('/login.html'); });
+
 /* ---------- início ---------- */
 state = loadLocal();
-fillCategories(); resetForm(); setPill(localOK?'local':'nostore'); render();
-const startTab = (location.hash||'').slice(1); go(['plano','painel','registrar','historico','dados'].includes(startTab) ? startTab : 'plano');
+initModules(); fillCategories(); resetForm(); setPill(localOK?'local':'nostore'); render();
+const startTab = (location.hash||'').slice(1); go(['plano','painel','registrar','perfil','historico','dados'].includes(startTab) ? startTab : 'plano');
 if(document.fonts && document.fonts.ready) document.fonts.ready.then(moveTabInd);
 })();

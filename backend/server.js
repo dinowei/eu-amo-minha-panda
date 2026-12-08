@@ -35,6 +35,7 @@ app.use((req, res, next) => {
   return wantsPage ? res.redirect('/login.html') : res.status(401).end();
 });
 
+app.use('/shared', express.static(path.join(__dirname, '..', 'shared'), { dotfiles: 'ignore' }));
 app.use(express.static(FRONT, {
   index: 'index.html', dotfiles: 'ignore', etag: true,
   setHeaders(res, file) { if (/\.(html|js)$/.test(file)) res.set('Cache-Control', 'no-cache'); }

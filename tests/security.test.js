@@ -55,6 +55,13 @@ test('sessões feitas e início do programa são validados', () => {
   assert.equal(SEC.sanitizeProgram({ start: '2026-11-09' }).start, '2026-11-09');
 });
 
+test('perfil: só enums e faixas válidas; resto é descartado', () => {
+  const ok = { sexo: 'm', idade: '30', altura_cm: 180, peso_kg: 80.5, atividade: 'leve', objetivo: 'perder', peso_alvo_kg: '', prazo_semanas: 12, evil: '<x>' };
+  assert.deepEqual(SEC.sanitizePerfil(ok), { sexo: 'm', atividade: 'leve', objetivo: 'perder', idade: 30, altura_cm: 180, peso_kg: 80.5, peso_alvo_kg: null, prazo_semanas: 12, atualizado: null });
+  for (const bad of [null, [], 'x', { ...ok, sexo: 'x' }, { ...ok, idade: 5 }, { ...ok, peso_kg: 'abc' }, { ...ok, objetivo: { $ne: 1 } }, { ...ok, altura_cm: 999 }])
+    assert.equal(SEC.sanitizePerfil(bad), null);
+});
+
 test('CSP: meta presente, sem unsafe-inline, sem script/estilo inline', () => {
   const html = fs.readFileSync(path.join(root, 'frontend/index.html'), 'utf8');
   const js = fs.readFileSync(path.join(root, 'frontend/js/atlas.js'), 'utf8');

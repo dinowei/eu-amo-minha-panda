@@ -34,6 +34,7 @@
     <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="m5 15 4.5-5 3.5 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="i-history" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 4.5V9H9M12 8v4.5l3 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 19.5c.8-3.6 3.8-5.5 7-5.5s6.2 1.9 7 5.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3.5v2.2M12 18.3v2.2M20.5 12h-2.2M5.7 12H3.5M18 6l-1.6 1.6M7.6 16.4 6 18M18 18l-1.6-1.6M7.6 7.6 6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
@@ -81,8 +82,8 @@
   <button class="tab" role="tab" data-tab="plano" aria-selected="true"><svg><use href="#i-plan"/></svg><span>Plano</span></button>
   <button class="tab" role="tab" data-tab="painel" aria-selected="false"><svg><use href="#i-chart"/></svg><span>Painel</span></button>
   <button class="tab tab-add" role="tab" data-tab="registrar" aria-selected="false"><svg><use href="#i-plus"/></svg><span>Registrar</span></button>
-  <button class="tab" role="tab" data-tab="historico" aria-selected="false"><svg><use href="#i-history"/></svg><span>Histórico</span></button>
-  <button class="tab" role="tab" data-tab="dados" aria-selected="false"><svg><use href="#i-gear"/></svg><span>Dados</span></button>
+  <button class="tab" role="tab" data-tab="perfil" aria-selected="false"><svg><use href="#i-user"/></svg><span>Perfil</span></button>
+  <button class="tab" role="tab" data-tab="menu" aria-selected="false"><svg><use href="#i-gear"/></svg><span>Mais</span></button>
   <i class="tab-ind" aria-hidden="true"></i>
 </nav>
 
@@ -357,6 +358,56 @@
   </section>
 
   <!-- ================= DADOS ================= -->
+  <section class="view" id="v-perfil">
+    <div class="perfil-grid">
+      <section class="panel glass-strong">
+        <div class="eyebrow">Perfil e objetivo</div>
+        <h2 class="stage-title">Suas metas diárias</h2>
+        <p class="hint">Preencha e o app calcula calorias e macros, o ritmo semanal e a data estimada. Tudo fica só neste aparelho.</p>
+        <form id="perfilForm" autocomplete="off">
+          <div class="form-grid">
+            <div class="field"><label for="pfSexo">Sexo</label>
+              <select id="pfSexo"><option value="m">Masculino</option><option value="f">Feminino</option></select></div>
+            <div class="field"><label for="pfIdade">Idade</label>
+              <input id="pfIdade" type="number" inputmode="numeric" min="18" max="90" step="1" placeholder="30" required /></div>
+            <div class="field"><label for="pfAltura">Altura (cm)</label>
+              <input id="pfAltura" type="number" inputmode="numeric" min="120" max="230" step="1" placeholder="175" required /></div>
+            <div class="field"><label for="pfPeso">Peso atual (kg)</label>
+              <input id="pfPeso" type="number" inputmode="decimal" min="30" max="300" step="0.1" placeholder="70" required /></div>
+            <div class="field full"><label for="pfAtiv">Nível de atividade</label>
+              <select id="pfAtiv">
+                <option value="sedentario">Sedentário (pouco ou nenhum exercício)</option>
+                <option value="leve">Leve (1–3 treinos por semana)</option>
+                <option value="moderado" selected>Moderado (3–5 treinos por semana)</option>
+                <option value="intenso">Intenso (6–7 treinos por semana)</option>
+                <option value="muito_intenso">Muito intenso (treino pesado + trabalho físico)</option>
+              </select></div>
+            <div class="field full"><label for="pfObj">Objetivo</label>
+              <select id="pfObj">
+                <option value="perder">Perder peso</option>
+                <option value="ganhar">Ganhar massa</option>
+                <option value="recomposicao">Recomposição (manter o peso)</option>
+                <option value="competicao">Preparação para competição</option>
+                <option value="foco_musculo">Foco em um músculo</option>
+              </select></div>
+            <div class="field"><label for="pfAlvo">Peso-alvo (kg, opcional)</label>
+              <input id="pfAlvo" type="number" inputmode="decimal" min="30" max="300" step="0.1" placeholder="—" /></div>
+            <div class="field"><label for="pfPrazo">Prazo (semanas, opcional)</label>
+              <input id="pfPrazo" type="number" inputmode="numeric" min="1" max="260" step="1" placeholder="—" /></div>
+          </div>
+          <div class="actions">
+            <button class="btn" id="pfSalvar" type="submit">Salvar perfil</button>
+            <button class="btn ghost" id="pfLimpar" type="button">Limpar</button>
+          </div>
+        </form>
+      </section>
+      <section class="panel frost" id="pfResultado" aria-live="polite">
+        <div class="eyebrow ink">Metas diárias</div>
+        <div id="pfSaida"><p class="hint">Preencha os dados ao lado para ver as metas.</p></div>
+      </section>
+    </div>
+  </section>
+
   <section class="view" id="v-dados">
     <div class="data-grid">
       <section class="panel frost data-main">
@@ -440,12 +491,14 @@
   <div class="dialog menu-dialog" role="dialog" aria-modal="true" aria-label="Atalhos">
     <div class="panel-head"><h2>Atalhos</h2><button class="icon-btn sm" data-close-menu aria-label="Fechar"><svg><use href="#i-close"/></svg></button></div>
     <div class="menu-list">
-      <button type="button" data-goto="plano"><svg><use href="#i-plan"/></svg>Plano da semana<kbd>1</kbd></button>
+      <button type="button" data-goto="plano"><svg><use href="#i-plan"/></svg>Plano<kbd>1</kbd></button>
       <button type="button" data-goto="painel"><svg><use href="#i-chart"/></svg>Painel<kbd>2</kbd></button>
       <button type="button" data-goto="registrar"><svg><use href="#i-plus"/></svg>Nova medição<kbd>N</kbd></button>
-      <button type="button" data-goto="historico"><svg><use href="#i-history"/></svg>Histórico<kbd>4</kbd></button>
-      <button type="button" data-goto="dados"><svg><use href="#i-gear"/></svg>Dados e backup<kbd>5</kbd></button>
+      <button type="button" data-goto="perfil"><svg><use href="#i-user"/></svg>Perfil e metas<kbd>4</kbd></button>
+      <button type="button" data-goto="historico"><svg><use href="#i-history"/></svg>Histórico<kbd>5</kbd></button>
+      <button type="button" data-goto="dados"><svg><use href="#i-gear"/></svg>Dados e backup<kbd>6</kbd></button>
       <button type="button" id="menuSearch"><svg><use href="#i-search"/></svg>Buscar<kbd>/</kbd></button>
+      <button type="button" id="logoutBtn"><svg><use href="#i-close"/></svg>Sair</button>
     </div>
   </div>
 </div>
@@ -465,6 +518,8 @@
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn" class="hidden" type="button">Desfazer</button></div>
 
 <script src="js/security.js"></script>
+<script src="shared/metas.js"></script>
+<script src="js/perfil.js"></script>
 <script src="js/atlas.js"></script>
 </body>
 </html>
