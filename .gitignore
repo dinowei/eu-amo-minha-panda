@@ -1,5 +1,5 @@
 node_modules/
-backend/.env
-backend/uploads/
+.env
+.env.*
+!.env.example
 .DS_Store
-frontend/musica.original-128k.mp3

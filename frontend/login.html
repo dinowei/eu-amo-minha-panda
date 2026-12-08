@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; manifest-src 'none'" />
+<meta name="referrer" content="no-referrer" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#0a0b0a" />
+<title>ATLAS — Entrar</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@200;300;400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/atlas.css" />
+<link rel="stylesheet" href="css/login.css" />
+</head>
+<body>
+<main class="login-wrap">
+  <form class="panel login-card" id="loginForm" autocomplete="on">
+    <div class="eyebrow">PROJETO ATLAS</div>
+    <h1 class="login-title">Entrar</h1>
+    <div class="field">
+      <label for="senha">Senha</label>
+      <input id="senha" name="senha" type="password" autocomplete="current-password" maxlength="128" required autofocus />
+    </div>
+    <p class="login-err" id="loginErr" role="alert" hidden></p>
+    <button class="btn lg block" id="loginBtn" type="submit">Entrar</button>
+  </form>
+</main>
+<script src="js/login.js"></script>
+</body>
+</html>

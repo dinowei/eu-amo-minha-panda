@@ -1,25 +1,15 @@
 'use strict';
 /* Limites e validações sem dependências externas.
-   O armazenamento é em memória (um processo). Para várias instâncias, troque
-   `createStore()` por uma implementação com Redis mantendo a mesma interface. */
+   Armazenamento em memória (um processo, uso pessoal). */
 
-/* ---------- validação de entrada (barra injeção NoSQL: {"$gt":""}) ---------- */
+/* ---------- validação de entrada ---------- */
 function isString(v, max = 256) {
   return typeof v === 'string' && v.length > 0 && v.length <= max;
 }
-function parseLogin(body) {
+/* A senha precisa ser string (barra {"$gt":""}) de 1 a 128 caracteres. */
+function parsePassword(body) {
   if (!body || typeof body !== 'object') return null;
-  const { email, password } = body;
-  if (!isString(email, 254) || !isString(password, 128)) return null;
-  const e = email.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return null;
-  return { email: e, password };
-}
-function parseChatMessage(data, maxChars = 2000) {
-  const raw = data && typeof data === 'object' ? data.content : null;
-  if (typeof raw !== 'string') return null;
-  const content = raw.trim();
-  return content.length > 0 && content.length <= maxChars ? content : null;
+  return isString(body.senha, 128) ? body.senha : null;
 }
 
 /* ---------- janela deslizante ---------- */
@@ -55,29 +45,32 @@ function rateLimit({ windowMs, max, key = req => req.ip, now = () => Date.now() 
   };
 }
 
-/* ---------- bloqueio de login: backoff exponencial + trava por conta ---------- */
+/* ---------- bloqueio de login: backoff exponencial + trava após N falhas ---------- */
 function createLoginGuard({ maxFailures = 10, lockMs = 15 * 60 * 1000, baseMs = 1000, capMs = 60 * 1000, now = () => Date.now() } = {}) {
-  const state = new Map(); // email -> { fails, until }
+  const state = new Map(); // chave -> { fails, until }
   return {
     /* segundos de espera restantes (0 = liberado) */
-    wait(email) {
-      const s = state.get(email);
+    wait(key) {
+      const s = state.get(key);
       if (!s) return 0;
       const left = s.until - now();
       return left > 0 ? Math.ceil(left / 1000) : 0;
     },
-    fail(email) {
-      const s = state.get(email) || { fails: 0, until: 0 };
+    fail(key) {
+      const s = state.get(key) || { fails: 0, until: 0 };
       s.fails += 1;
       const delay = s.fails >= maxFailures ? lockMs : Math.min(capMs, baseMs * 2 ** (s.fails - 1));
       s.until = now() + delay;
-      state.set(email, s);
+      state.set(key, s);
       return Math.ceil(delay / 1000);
     },
-    success(email) { state.delete(email); },
-    locked(email) { const s = state.get(email); return !!s && s.fails >= maxFailures && s.until > now(); }
+    success(key) { state.delete(key); },
+    locked(key) { const s = state.get(key); return !!s && s.fails >= maxFailures && s.until > now(); }
   };
 }
+
+/* ---------- CSP: a mesma política vale como <meta> no HTML e como cabeçalho ---------- */
+const APP_CSP = "default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; manifest-src 'none'; frame-ancestors 'none'";
 
 /* ---------- cabeçalhos de segurança (sem helmet) ---------- */
 function securityHeaders(req, res, next) {
@@ -86,17 +79,23 @@ function securityHeaders(req, res, next) {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'no-referrer',
-    'Cross-Origin-Resource-Policy': 'same-site',
-    'Strict-Transport-Security': 'max-age=15552000; includeSubDomains',
-    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'"
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()',
+    'Strict-Transport-Security': 'max-age=15552000',
+    'Content-Security-Policy': APP_CSP
   });
   next();
 }
 
-/* ---------- CORS com lista de origens permitidas ---------- */
-function corsOriginCheck(allowed) {
-  const set = new Set(allowed);
-  return (origin, cb) => (!origin || set.has(origin) ? cb(null, true) : cb(new Error('Origem não permitida')));
+/* ---------- mesma origem: barra POST vindo de outro site (defesa extra ao SameSite) ---------- */
+function sameOrigin(req, res, next) {
+  const origin = req.get('origin');
+  if (origin && req.method !== 'GET' && req.method !== 'HEAD') {
+    let host = '';
+    try { host = new URL(origin).host; } catch { /* inválido */ }
+    if (host !== req.get('host')) return res.status(403).json({ error: 'Origem não permitida.' });
+  }
+  next();
 }
 
-module.exports = { isString, parseLogin, parseChatMessage, createStore, rateLimit, createLoginGuard, securityHeaders, corsOriginCheck };
+module.exports = { isString, parsePassword, createStore, rateLimit, createLoginGuard, securityHeaders, sameOrigin, APP_CSP };

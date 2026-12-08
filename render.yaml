@@ -1,0 +1,20 @@
+# Blueprint do Render. Nada é criado até você importar este arquivo no painel do Render.
+services:
+  - type: web
+    name: atlas
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ATLAS_PASSWORD_HASH
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: NVIDIA_MODEL
+        value: nvidia/nemotron-nano-12b-v2-vl

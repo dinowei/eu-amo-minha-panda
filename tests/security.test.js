@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const bcrypt = require('bcryptjs');
 
 const root = path.join(__dirname, '..');
 const SEC = require('../frontend/js/security.js');
@@ -61,7 +62,7 @@ test('CSP: meta presente, sem unsafe-inline, sem script/estilo inline', () => {
   assert.ok(csp, 'meta CSP ausente');
   assert.ok(!/unsafe-inline|unsafe-eval/.test(csp[1]));
   assert.match(csp[1], /script-src 'self'/);
-  assert.match(csp[1], /connect-src 'none'/);
+  assert.match(csp[1], /connect-src 'self'/);
   assert.ok(!/\sstyle=/.test(html), 'estilo inline no HTML');
   assert.ok(!/\sstyle="/.test(js), 'estilo inline em template do JS');
   assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/.test(html), 'script inline');
@@ -69,19 +70,13 @@ test('CSP: meta presente, sem unsafe-inline, sem script/estilo inline', () => {
 });
 
 /* ---------------- backend ---------------- */
-test('login: corpo com operador NoSQL é recusado', () => {
-  assert.equal(B.parseLogin({ email: { $gt: '' }, password: { $gt: '' } }), null);
-  assert.equal(B.parseLogin({ email: 'a@b.co', password: ['x'] }), null);
-  assert.equal(B.parseLogin({ email: 'sem-arroba', password: 'x' }), null);
-  assert.equal(B.parseLogin({ email: 'a@b.co', password: 'x'.repeat(129) }), null);
-  assert.deepEqual(B.parseLogin({ email: '  A@B.CO ', password: 'x' }), { email: 'a@b.co', password: 'x' });
-});
-
-test('chat: só texto de 1 a 2000 caracteres', () => {
-  assert.equal(B.parseChatMessage({ content: { $ne: 1 } }), null);
-  assert.equal(B.parseChatMessage({ content: '   ' }), null);
-  assert.equal(B.parseChatMessage({ content: 'x'.repeat(2001) }), null);
-  assert.equal(B.parseChatMessage({ content: ' oi ' }), 'oi');
+test('login: senha precisa ser string (barra operador NoSQL)', () => {
+  assert.equal(B.parsePassword({ senha: { $gt: '' } }), null);
+  assert.equal(B.parsePassword({ senha: ['x'] }), null);
+  assert.equal(B.parsePassword({ senha: '' }), null);
+  assert.equal(B.parsePassword({ senha: 'x'.repeat(129) }), null);
+  assert.equal(B.parsePassword(null), null);
+  assert.equal(B.parsePassword({ senha: 'abc' }), 'abc');
 });
 
 test('rate limit: 429 com Retry-After após estourar a janela', () => {
@@ -101,32 +96,79 @@ test('rate limit: 429 com Retry-After após estourar a janela', () => {
 test('login: backoff 1s,2s,4s,8s e trava após 10 falhas', () => {
   let t = 0;
   const g = B.createLoginGuard({ now: () => t });
-  assert.deepEqual([1, 2, 3, 4].map(() => g.fail('a@b.co')), [1, 2, 4, 8]);
-  assert.ok(g.wait('a@b.co') > 0);
-  t += 9000; assert.equal(g.wait('a@b.co'), 0);
-  for (let i = 0; i < 6; i++) g.fail('a@b.co');
-  assert.ok(g.locked('a@b.co'));
-  assert.equal(g.wait('a@b.co'), 15 * 60);
-  g.success('a@b.co');
-  assert.equal(g.wait('a@b.co'), 0);
+  assert.deepEqual([1, 2, 3, 4].map(() => g.fail('k')), [1, 2, 4, 8]);
+  assert.ok(g.wait('k') > 0);
+  t += 9000; assert.equal(g.wait('k'), 0);
+  for (let i = 0; i < 6; i++) g.fail('k');
+  assert.ok(g.locked('k'));
+  assert.equal(g.wait('k'), 15 * 60);
+  g.success('k');
+  assert.equal(g.wait('k'), 0);
 });
 
-test('CORS: só origens da lista', () => {
-  const check = B.corsOriginCheck(['https://dinowei.github.io']);
-  let ok; check('https://dinowei.github.io', (e, a) => ok = !e && a); assert.equal(ok, true);
-  let err; check('https://evil.example', e => err = e); assert.ok(err instanceof Error);
+test('mesma origem: POST de outro site é barrado', () => {
+  const run = (origin, host) => {
+    let code = 0, nexted = false;
+    const req = { method: 'POST', get: h => (h === 'origin' ? origin : host) };
+    const res = { status(c) { code = c; return this; }, json() { return this; } };
+    B.sameOrigin(req, res, () => { nexted = true; });
+    return { code, nexted };
+  };
+  assert.equal(run('https://evil.example', 'atlas.local').code, 403);
+  assert.equal(run('http://atlas.local', 'atlas.local').nexted, true);
+  assert.equal(run(undefined, 'atlas.local').nexted, true);
 });
 
-test('startup recusa segredo fraco, "*" no CORS e seed fora de dev', () => {
-  const run = (file, env) => spawnSync(process.execPath, [file], { cwd: path.join(root, 'backend'), env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' });
-  const weak = run('config/secrets.js', { JWT_SECRET: 'secret', MONGODB_URI: 'mongodb://localhost/x' });
+test('startup recusa hash inválido e segredo fraco', () => {
+  const run = env => spawnSync(process.execPath, ['config/secrets.js'], { cwd: path.join(root, 'backend'), env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' });
+  const hash = bcrypt.hashSync('uma-senha-longa-123', 4);
+  const strong = 'k7Gh29xQpL0vRt5sWz8mYb3NcD6fJa1E';
+  const noHash = run({ JWT_SECRET: strong });
+  assert.equal(noHash.status, 1); assert.match(noHash.stderr, /ATLAS_PASSWORD_HASH/);
+  const weak = run({ ATLAS_PASSWORD_HASH: hash, JWT_SECRET: 'secret' });
   assert.equal(weak.status, 1); assert.match(weak.stderr, /JWT_SECRET/);
-  const star = run('config/secrets.js', { JWT_SECRET: 'x'.repeat(40) + 'Zq9', MONGODB_URI: 'mongodb://localhost/x', CORS_ORIGINS: '*' });
-  assert.equal(star.status, 1); assert.match(star.stderr, /CORS/);
-  const good = run('config/secrets.js', { JWT_SECRET: 'k7Gh29xQpL0vRt5sWz8mYb3NcD6fJa1E', MONGODB_URI: 'mongodb://localhost/x' });
-  assert.equal(good.status, 0);
-  const seedProd = run('seed.js', { NODE_ENV: 'production', MONGODB_URI: 'mongodb://localhost/x' });
-  assert.equal(seedProd.status, 1); assert.match(seedProd.stderr, /Seed recusado/);
-  const seedRemote = run('seed.js', { NODE_ENV: 'development', MONGODB_URI: 'mongodb+srv://u:p@cluster.mongodb.net/x' });
-  assert.equal(seedRemote.status, 1); assert.match(seedRemote.stderr, /Seed recusado/);
+  assert.equal(run({ ATLAS_PASSWORD_HASH: hash, JWT_SECRET: strong }).status, 0);
+});
+
+/* ---------------- servidor de ponta a ponta ---------------- */
+test('servidor: tudo exige login; sessão em cookie httpOnly/SameSite=Strict', async t => {
+  process.env.ATLAS_PASSWORD_HASH = bcrypt.hashSync('uma-senha-longa-123', 4);
+  process.env.JWT_SECRET = 'k7Gh29xQpL0vRt5sWz8mYb3NcD6fJa1E';
+  const app = require('../backend/server.js');
+  const srv = app.listen(0, '127.0.0.1');
+  await new Promise(r => srv.once('listening', r));
+  t.after(() => srv.close());
+  const base = 'http://127.0.0.1:' + srv.address().port;
+  const post = (url, body, headers = {}) => fetch(base + url, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+  // sem sessão
+  assert.equal((await fetch(base + '/', { redirect: 'manual' })).status, 302);
+  assert.equal((await fetch(base + '/js/atlas.js', { redirect: 'manual' })).status, 401);
+  assert.equal((await fetch(base + '/api/qualquer', { redirect: 'manual' })).status, 401);
+  assert.equal((await fetch(base + '/login.html')).status, 200);
+  assert.equal((await fetch(base + '/health')).status, 200);
+
+  // senha errada e injeção
+  assert.equal((await post('/api/login', { senha: 'errada' })).status, 401);
+  assert.equal((await post('/api/login', { senha: { $ne: '' } })).status, 400);
+  // origem externa
+  assert.equal((await post('/api/login', { senha: 'uma-senha-longa-123' }, { Origin: 'https://evil.example' })).status, 403);
+
+  // backoff: logo após a falha a conta espera 1 s
+  assert.equal((await post('/api/login', { senha: 'uma-senha-longa-123' })).status, 429);
+  await new Promise(r => setTimeout(r, 1100));
+
+  // acerto
+  const ok = await post('/api/login', { senha: 'uma-senha-longa-123' });
+  assert.equal(ok.status, 200);
+  const cookie = ok.headers.get('set-cookie');
+  assert.match(cookie, /atlas_sessao=/); assert.match(cookie, /HttpOnly/i); assert.match(cookie, /SameSite=Strict/i);
+  const sess = cookie.split(';')[0];
+  assert.equal((await fetch(base + '/js/atlas.js', { headers: { Cookie: sess } })).status, 200);
+  assert.equal((await fetch(base + '/api/sessao', { headers: { Cookie: sess } })).status, 200);
+
+  const h = (await fetch(base + '/login.html')).headers;
+  assert.equal(h.get('x-content-type-options'), 'nosniff');
+  assert.match(h.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.equal(h.get('x-powered-by'), null);
 });
