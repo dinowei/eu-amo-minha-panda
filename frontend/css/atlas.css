@@ -780,3 +780,37 @@ body.busy .btn{opacity:.6;pointer-events:none}
 .pg-resp:empty{display:none}
 #pgCard .ac-reg{display:grid;gap:10px;margin-top:6px}
 #pgCard{min-width:0}
+
+/* ===== Corpo: 3D, mapa 2D, ficha do músculo e medidas ===== */
+.cp-3d{position:relative;width:100%;height:min(68vh,520px);border-radius:20px;overflow:hidden;background:radial-gradient(120% 90% at 50% 20%,rgba(255,255,255,.07),rgba(255,255,255,.02));border:1px solid var(--line)}
+.cp-3d model-viewer{width:100%;height:100%;display:block;--poster-color:transparent;background:transparent}
+.cp-3d.editando{outline:2px dashed #c8f169;outline-offset:-2px}
+.cp-carregando{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;margin:0}
+.cp-barra{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.cp-edicao{margin:8px 0 12px;padding:12px;border-radius:16px;border:1px solid var(--line);background:var(--glass-2)}
+.cp-leg{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:10px;font-size:.72rem;color:var(--muted)}
+.cp-lg{display:inline-flex;align-items:center;gap:6px}
+.lg{display:inline-block;width:12px;height:12px;border-radius:4px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25)}
+.lg.n1{background:rgba(200,241,105,.28)}.lg.n2{background:rgba(200,241,105,.5)}.lg.n3{background:rgba(200,241,105,.75)}.lg.n4{background:#c8f169}
+/* hotspots do model-viewer: ficam escondidos quando o ponto está do outro lado do corpo */
+.hs{display:block;width:30px;height:30px;padding:0;border-radius:50%;border:2px solid #fff;background:rgba(255,255,255,.25);box-sizing:border-box;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .25s;--min-hotspot-opacity:0}
+.hs[data-visible]{opacity:1;pointer-events:auto}
+.hs:focus-visible{outline:2px solid #c8f169;outline-offset:2px}
+.hs.n1{background:rgba(200,241,105,.45)}.hs.n2{background:rgba(200,241,105,.65)}.hs.n3{background:rgba(200,241,105,.85)}.hs.n4{background:#c8f169;border-color:#0a0b0a}
+.cp-reg{cursor:pointer}
+.cp-reg:hover,.cp-reg:focus-visible{stroke:#fff;stroke-width:1.6;outline:none}
+.mm-neutro{fill:rgba(255,255,255,.04);stroke:rgba(255,255,255,.1);stroke-width:1}
+.mm-box svg{touch-action:manipulation}
+.cp-med{padding:12px 0;border-bottom:1px solid var(--line)}
+.cp-med-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.cp-med-top span{font-size:.78rem;color:var(--muted)}
+.cp-med-form{display:flex;gap:8px;margin-top:8px}
+.cp-med-form input{flex:1;min-width:0}
+.cp-gr{width:100%;height:52px;display:block;margin-top:6px}
+.cp-line{fill:none;stroke:#c8f169;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.cp-dot{fill:#c8f169}
+.cp-ex{padding:10px 12px;margin-bottom:8px;border-radius:14px;border:1px solid var(--line);background:var(--glass-2)}
+.cp-ex-top{display:flex;flex-direction:column;gap:2px}
+.cp-ex-top span{font-size:.76rem;color:var(--muted)}
+.cp-dicas{margin:0;padding-left:18px;color:var(--text-2);font-size:.85rem;line-height:1.5}
+#musBody{overflow-wrap:anywhere}

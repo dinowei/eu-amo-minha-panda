@@ -48,3 +48,18 @@ test('modelo 3D: o GLB fica fora do git e do servidor estático', () => {
   const ls = require('node:child_process').execSync('git ls-files', { cwd: root, encoding: 'utf8' });
   assert.ok(!/\.glb$/m.test(ls), 'há .glb versionado');
 });
+
+test('CSP do 3D: só wasm-unsafe-eval e o hash do <style> do model-viewer (sem unsafe-inline); visualizador fixado por hash', () => {
+  const root = path.join(__dirname, '..'), crypto = require('node:crypto');
+  const hdr = /const APP_CSP = "([^"]+)"/.exec(fs.readFileSync(path.join(root, 'backend/middleware/security.js'), 'utf8'))[1];
+  const meta = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(fs.readFileSync(path.join(root, 'frontend/index.html'), 'utf8'))[1];
+  for (const csp of [hdr, meta]) {
+    assert.match(csp, /script-src 'self' 'wasm-unsafe-eval';/);
+    assert.match(csp, /style-src 'self' https:\/\/fonts\.googleapis\.com 'sha256-PXtZZkJMMyc18o\/DN1ZEFOJ2qEGq95IQbVaJFMOXOb0=';/);
+    assert.ok(!/'unsafe-inline'|'unsafe-eval'/.test(csp)); assert.match(csp, /connect-src 'self'/);
+  }
+  assert.equal(hdr, meta.replace(/; frame-ancestors 'none'$/, '') + '; frame-ancestors \'none\'');
+  // se atualizar o model-viewer, o hash do <style> pode mudar: recalcule (ver README) e troque aqui e na CSP
+  const h = crypto.createHash('sha256').update(fs.readFileSync(path.join(root, 'frontend/vendor/model-viewer.min.js'))).digest('hex');
+  assert.equal(h, '18b2e711035aa4705ee281530a55dc2338ff05eed3d70ae16d54105282a75ed5', 'model-viewer mudou: recalcule o hash do <style> na CSP');
+});

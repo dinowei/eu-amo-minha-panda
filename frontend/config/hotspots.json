@@ -1,0 +1,5 @@
+{
+  "versao": 1,
+  "comentario": "Posições padrão dos pontos no modelo 3D: { \"id_do_musculo\": { \"p\": [x, y, z], \"n\": [nx, ny, nz] } }. Fica vazio de propósito: cada modelo é diferente. Use Corpo > 3D > Editar pontos e depois Copiar pontos (JSON) para colar aqui em \"pontos\".",
+  "pontos": {}
+}

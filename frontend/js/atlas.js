@@ -33,7 +33,7 @@ const sign = n => n>0 ? '+' : n<0 ? '−' : '';
 const absFmt = n => fmt(Math.abs(n));
 
 /* ---------- estado ---------- */
-let state = { entries:[], metrics:{}, deleted:[], lastBackup:null, perfil:null, refeicoes:[], alimentos:[], combos:[], agua:{}, metasHist:[], modelos:{}, treinos:[], ativo:null };
+let state = { entries:[], metrics:{}, deleted:[], lastBackup:null, perfil:null, refeicoes:[], alimentos:[], combos:[], agua:{}, metasHist:[], modelos:{}, treinos:[], ativo:null, hotspots:{} };
 let localOK = true;
 
 function sanitizeEntry(e){
@@ -73,7 +73,8 @@ function normalizeState(s){
     agua:SEC.sanitizeAgua(s.agua),
     modelos:SEC.sanitizeModelos(s.modelos),
     treinos:SEC.sanitizeTreinos(s.treinos),
-    ativo:SEC.sanitizeAtivo(s.ativo) };
+    ativo:SEC.sanitizeAtivo(s.ativo),
+    hotspots:window.AtlasHotspots.sanitizar(s.hotspots, window.AtlasMusculos.MUSCULOS.map(m=>m.id)) };
 }
 function saveLocal(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); localOK = true; }catch{ localOK = false; } }
 function commit(){ saveLocal(); render(); }
@@ -715,7 +716,7 @@ document.addEventListener('keydown', e=>{
   if(e.ctrlKey||e.metaKey||e.altKey) return;
   const tag=(e.target.tagName||'').toLowerCase(); if(tag==='input'||tag==='textarea'||tag==='select'||e.target.isContentEditable) return;
   if(document.querySelector('.overlay.on:not(#menuOv)')) return;
-  const map={'1':'hoje','2':'diario','3':'treino','4':'painel','5':'perfil','6':'historico','7':'dados','8':'plano','n':'registrar','N':'registrar'};
+  const map={'1':'hoje','2':'diario','3':'treino','4':'painel','5':'perfil','6':'historico','7':'dados','8':'plano','9':'corpo','n':'registrar','N':'registrar'};
   if(map[e.key]){ e.preventDefault(); go(map[e.key]); }
   else if(e.key==='/'){ e.preventDefault(); openSearch(); }
   else if(e.key==='?'){ e.preventDefault(); showOv('menuOv',true); }
@@ -760,7 +761,7 @@ let tt; function toast(msg, undo){
 }
 
 /* ---------- backup ---------- */
-function backupJSON(){ return JSON.stringify({app:'Projeto ATLAS — Diário de evolução',version:3,exportedAt:new Date().toISOString(),entries:state.entries,metrics:state.metrics,perfil:state.perfil,refeicoes:state.refeicoes,alimentos:state.alimentos,combos:state.combos,agua:state.agua,metasHist:state.metasHist,modelos:state.modelos,treinos:state.treinos},null,2); }
+function backupJSON(){ return JSON.stringify({app:'Projeto ATLAS — Diário de evolução',version:3,exportedAt:new Date().toISOString(),entries:state.entries,metrics:state.metrics,perfil:state.perfil,refeicoes:state.refeicoes,alimentos:state.alimentos,combos:state.combos,agua:state.agua,metasHist:state.metasHist,modelos:state.modelos,treinos:state.treinos,hotspots:state.hotspots},null,2); }
 async function download(filename, text, type){
   try{
   }catch(err){ if(err && /declin|cancel|reject/i.test(String(err.code||err.message||''))) return false; }
@@ -824,6 +825,6 @@ $('logoutBtn').addEventListener('click', async ()=>{ try{ await fetch('/api/logo
 /* ---------- início ---------- */
 state = loadLocal();
 initModules(); fillCategories(); resetForm(); setPill(localOK?'local':'nostore'); render();
-const startTab = (location.hash||'').slice(1); go(['hoje','plano','diario','treino','painel','registrar','perfil','historico','dados'].includes(startTab) ? startTab : 'hoje');
+const startTab = (location.hash||'').slice(1); go(['hoje','plano','diario','treino','corpo','painel','registrar','perfil','historico','dados'].includes(startTab) ? startTab : 'hoje');
 if(document.fonts && document.fonts.ready) document.fonts.ready.then(moveTabInd);
 })();

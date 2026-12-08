@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; manifest-src 'self'; worker-src 'self'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' https://fonts.googleapis.com 'sha256-PXtZZkJMMyc18o/DN1ZEFOJ2qEGq95IQbVaJFMOXOb0='; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; manifest-src 'self'; worker-src 'self'" />
 <meta name="referrer" content="no-referrer" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="theme-color" content="#0a0b0a" />
@@ -473,6 +473,50 @@
     </div>
   </section>
 
+  <section class="view" id="v-corpo">
+    <div class="chips" id="cpAbas" role="tablist" aria-label="Corpo">
+      <button class="chip" type="button" role="tab" data-cp="3d" aria-pressed="true">3D</button>
+      <button class="chip" type="button" role="tab" data-cp="2d" aria-pressed="false">Mapa 2D</button>
+      <button class="chip" type="button" role="tab" data-cp="med" aria-pressed="false">Medidas</button>
+    </div>
+
+    <section class="panel" id="cp3d">
+      <div class="eyebrow">Corpo 3D · séries nos últimos 7 dias</div>
+      <div id="cp3dVazio" class="empty hidden"></div>
+      <div id="cp3dBox" class="cp-3d hidden"></div>
+      <div id="cp3dBarra" class="cp-barra hidden">
+        <button class="btn secondary small" type="button" data-cp3d="front">Frente</button>
+        <button class="btn secondary small" type="button" data-cp3d="back">Costas</button>
+        <button class="btn secondary small" type="button" data-cp3d="reset">Posição inicial</button>
+        <button class="btn ghost small" type="button" id="cpEditar" aria-pressed="false">Editar pontos</button>
+      </div>
+      <div id="cpEdicao" class="cp-edicao hidden">
+        <p class="hint">Escolha o músculo, gire o modelo e <b>toque no ponto do corpo</b> onde ele fica. O ponto é salvo neste aparelho.</p>
+        <div class="field"><label for="cpEdMus">Músculo</label><select id="cpEdMus"></select></div>
+        <div class="actions">
+          <button class="btn ghost small" type="button" id="cpEdRemover">Remover ponto</button>
+          <button class="btn ghost small" type="button" id="cpEdExportar">Copiar pontos (JSON)</button>
+          <button class="btn ghost small" type="button" id="cpEdLimpar">Restaurar padrão</button>
+        </div>
+      </div>
+      <div class="cp-leg" id="cpLeg3d" aria-label="Legenda de volume semanal"></div>
+    </section>
+
+    <section class="panel hidden" id="cp2d">
+      <div class="eyebrow">Mapa muscular · toque num músculo</div>
+      <div class="chips" id="cpLado"><button class="chip" type="button" data-lado="front" aria-pressed="true">Frente</button><button class="chip" type="button" data-lado="back" aria-pressed="false">Costas</button></div>
+      <div id="cp2dMapa" class="mm-box"></div>
+      <div class="cp-leg" id="cpLeg2d" aria-label="Legenda de volume semanal"></div>
+    </section>
+
+    <section class="panel hidden" id="cpMed">
+      <div class="eyebrow">Medidas com fita métrica</div>
+      <p class="hint">Uma medida por dia: registrar de novo no mesmo dia substitui a anterior. Os gráficos de cada medida estão também no Painel.</p>
+      <div class="field"><label for="cpMedData">Data</label><input id="cpMedData" type="date" /></div>
+      <div id="cpMedLista"></div>
+    </section>
+  </section>
+
   <section class="view" id="v-treino">
     <div class="treino-grid">
       <section class="panel green hidden" id="trAtivo">
@@ -495,6 +539,7 @@
         <div class="chips" id="mmLado"><button class="chip on" type="button" data-lado="front">Frente</button><button class="chip" type="button" data-lado="back">Costas</button></div>
         <div id="mmMapa" class="mm-box"></div>
         <div id="mmLista" class="hint"></div>
+        <div class="actions"><button class="btn secondary small" type="button" data-goto="corpo">Abrir Corpo 3D e músculos</button></div>
       </section>
       <section class="panel glass-strong">
         <div class="eyebrow">Biblioteca</div>
@@ -879,6 +924,18 @@
   </div>
 </div>
 
+<!-- ===== ficha do músculo ===== -->
+<div class="overlay" id="musOv" aria-hidden="true">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="musTitle">
+    <div class="grab"></div>
+    <div class="panel-head">
+      <div><div class="eyebrow" id="musVista">Músculo</div><h2 class="stage-title" id="musTitle">—</h2></div>
+      <button class="icon-btn" id="musFechar" type="button" aria-label="Fechar"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div id="musBody"></div>
+  </div>
+</div>
+
 <!-- ===== atalhos ===== -->
 <div class="overlay" id="menuOv" aria-hidden="true">
   <div class="dialog menu-dialog" role="dialog" aria-modal="true" aria-label="Atalhos">
@@ -888,6 +945,7 @@
       <button type="button" data-goto="plano"><svg><use href="#i-plan"/></svg>Plano de 12 semanas<kbd>8</kbd></button>
       <button type="button" data-goto="diario"><svg><use href="#i-food"/></svg>Diário alimentar<kbd>2</kbd></button>
       <button type="button" data-goto="treino"><svg><use href="#i-dumbbell"/></svg>Treino<kbd>3</kbd></button>
+      <button type="button" data-goto="corpo"><svg><use href="#i-user"/></svg>Corpo (3D e músculos)<kbd>9</kbd></button>
       <button type="button" data-goto="painel"><svg><use href="#i-chart"/></svg>Painel<kbd>4</kbd></button>
       <button type="button" data-goto="perfil"><svg><use href="#i-user"/></svg>Perfil e metas<kbd>5</kbd></button>
       <button type="button" data-goto="registrar"><svg><use href="#i-plus"/></svg>Nova medição<kbd>N</kbd></button>
@@ -924,10 +982,14 @@
 <script src="js/diario.js"></script>
 <script src="shared/treino.js"></script>
 <script src="shared/peso.js"></script>
+<script src="shared/musculos.js"></script>
+<script src="shared/medidas.js"></script>
+<script src="shared/hotspots.js"></script>
 <script src="shared/pergunta.js"></script>
 <script src="js/treino.js"></script>
 <script src="js/calendario.js"></script>
 <script src="js/hoje.js"></script>
+<script src="js/corpo.js"></script>
 <script src="js/acompanha.js"></script>
 <script src="js/atlas.js"></script>
 <script src="js/pwa.js"></script>

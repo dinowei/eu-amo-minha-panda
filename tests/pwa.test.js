@@ -36,7 +36,7 @@ test('CSP continua estrita e agora libera só manifest e worker da própria orig
   const hdr = /const APP_CSP = "([^"]+)"/.exec(fs.readFileSync(path.join(root, 'backend/middleware/security.js'), 'utf8'))[1];
   for (const csp of [meta, hdr]) {
     assert.match(csp, /manifest-src 'self'/); assert.match(csp, /worker-src 'self'/);
-    assert.match(csp, /default-src 'none'/); assert.match(csp, /connect-src 'self'/); assert.ok(!/unsafe-/.test(csp));
+    assert.match(csp, /default-src 'none'/); assert.match(csp, /connect-src 'self'/); assert.ok(!/unsafe-inline|unsafe-eval(?!\w)/.test(csp.replace(/wasm-unsafe-eval/g, '')));   // só 'wasm-unsafe-eval' (meshopt do 3D)
   }
   assert.match(lerF('index.html'), /<script src="js\/pwa\.js"><\/script>/);       // registro por arquivo, sem script inline
 });

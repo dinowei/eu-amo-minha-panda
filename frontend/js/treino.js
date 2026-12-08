@@ -186,21 +186,50 @@
   });
 
   /* ---------- treino em andamento ---------- */
+  /* exercício do modelo -> exercício do treino em andamento (carga e reps sugeridas pelo histórico) */
+  function montarExercicio(x) {
+    const h = x.unit === 'kg' ? historico(x.nome, 'kg').at(-1) : null;   // sem histórico detalhado: última carga usada
+    const sg = sugestao(x.nome, x.unit, x.reps);
+    const alvo = sg ? sg.reps : alvoReps(x.reps);
+    const carga = sg ? sg.carga : (h ? h.value : null);
+    return { nome: x.nome, unit: x.unit, reps: x.reps, descanso_s: x.descanso_s,
+      series: Array.from({ length: x.series }, () => ({ carga, reps: alvo, ok: false })) };
+  }
   async function iniciar(dia, modeloId, data, origem) {
     const s = getState();
     if (s.ativo && !(await ask('Já há um treino em andamento', 'Começar outro descarta o atual.', 'Começar outro'))) return;
-    const exercicios = dia.exercicios.map(x => {
-      const h = x.unit === 'kg' ? historico(x.nome, 'kg').at(-1) : null;   // sem histórico detalhado: última carga usada
-      const sg = sugestao(x.nome, x.unit, x.reps);
-      const alvo = sg ? sg.reps : alvoReps(x.reps);
-      const carga = sg ? sg.carga : (h ? h.value : null);
-      return { nome: x.nome, unit: x.unit, reps: x.reps, descanso_s: x.descanso_s,
-        series: Array.from({ length: x.series }, () => ({ carga, reps: alvo, ok: false })) };
-    });
+    const exercicios = dia.exercicios.map(montarExercicio);
     const ativo = SEC.sanitizeAtivo({ modeloId, nome: dia.nome, data, inicio: Date.now(), descanso_fim: 0, origem, exercicios });
     if (!ativo) { toast('Não consegui montar o treino.'); return; }
     s.ativo = ativo; save(); abrirTreino();
   }
+  /* ficha do músculo: "adicionar ao treino de hoje" (sem abrir a tela de treino) e "adicionar ao modelo" */
+  function adicionarAoHoje(x) {
+    const s = getState(), item = montarExercicio(x);
+    if (s.ativo) {
+      if (s.ativo.exercicios.some(e => key(e.nome, e.unit) === key(x.nome, x.unit))) return { ok: false, msg: 'Esse exercício já está no treino de hoje.' };
+      if (s.ativo.exercicios.length >= 30) return { ok: false, msg: 'O treino já tem exercícios demais.' };
+      const novo = SEC.sanitizeAtivo({ ...s.ativo, exercicios: [...s.ativo.exercicios, item] });
+      if (!novo) return { ok: false, msg: 'Não consegui adicionar.' };
+      s.ativo = novo; save(); return { ok: true, msg: `${x.nome} adicionado ao treino em andamento.` };
+    }
+    const ativo = SEC.sanitizeAtivo({ modeloId: 'avulso', nome: 'Treino de hoje', data: todayISO(), inicio: Date.now(), descanso_fim: 0, origem: 'modelo', exercicios: [item] });
+    if (!ativo) return { ok: false, msg: 'Não consegui montar o treino.' };
+    s.ativo = ativo; save(); return { ok: true, msg: `Treino de hoje criado com ${x.nome}. Abra a aba Treino para continuar.` };
+  }
+  function adicionarAoModelo(id, dia, x) {
+    const m = modelos()[id]; if (!m || !m.dias[dia]) return { ok: false, msg: 'Escolha um modelo.' };
+    const c = clone(m); delete c.editado;
+    const lista = c.dias[dia].exercicios;
+    if (lista.some(e => key(e.nome, e.unit) === key(x.nome, x.unit))) return { ok: false, msg: 'Esse exercício já está nesse dia do modelo.' };
+    if (lista.length >= 20) return { ok: false, msg: 'Esse dia já tem 20 exercícios.' };
+    lista.push({ nome: x.nome, series: x.series, reps: String(x.reps), descanso_s: x.descanso_s, unit: x.unit });
+    const limpo = SEC.sanitizeModelos({ [id]: c })[id];
+    if (!limpo) return { ok: false, msg: 'Não consegui salvar o modelo.' };
+    getState().modelos = { ...getState().modelos, [id]: limpo }; save();
+    return { ok: true, msg: `${x.nome} adicionado a ${m.nome} · ${m.dias[dia].nome}.` };
+  }
+  const listaModelos = () => Object.entries(modelos()).map(([id, m]) => ({ id, nome: m.nome, dias: m.dias.map(d => d.nome) }));
 
   let relogio = null, avisouFim = false;
 
@@ -363,6 +392,7 @@
       if (!d || !d.exercicios.length) { toast('Sem exercícios para essa sessão.'); return; }
       iniciar(d, 'atlas:' + (kind === 'forcaB' ? 1 : 0), data || todayISO(), 'atlas');
     },
-    render() { renderTela(); }
+    render() { renderTela(); },
+    adicionarAoHoje, adicionarAoModelo, listaModelos
   };
 });

@@ -1,13 +1,13 @@
 'use strict';
 /* Modelo 3D do corpo (GLB). Fica FORA do git e só é entregue a quem entrou (esta rota vem depois do requireSession).
-   Onde procurar: MODELO_3D_FILE, backend/data/modelo3d.glb, /etc/secrets/modelo3d.glb (Secret Files do Render). */
+   Onde procurar: MODELO_3D_FILE (se definida, só ela), senão backend/data/modelo3d.glb, /etc/secrets/modelo3d.glb (Secret Files do Render). */
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const router = express.Router();
 
 const MAX_MB = 25;                       // trava de sanidade: o modelo otimizado tem poucos MB
-const candidatos = () => [process.env.MODELO_3D_FILE, path.join(__dirname, '..', 'data', 'modelo3d.glb'), '/etc/secrets/modelo3d.glb'].filter(Boolean);
+const candidatos = () => (process.env.MODELO_3D_FILE ? [process.env.MODELO_3D_FILE] : [path.join(__dirname, '..', 'data', 'modelo3d.glb'), '/etc/secrets/modelo3d.glb']);   // variável definida = só ela
 
 /* acha o arquivo e confere o cabeçalho "glTF" (não serve qualquer coisa que alguém copie para lá) */
 function localizar() {

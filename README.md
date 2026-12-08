@@ -112,3 +112,16 @@ No Diário, depois de escolher a foto aparece a caixa de observação (opcional)
 - **Bench de rótulo**: `npm run bench -- --rotulos` (veja `bench/README.md`): erro por campo e taxa de JSON inválido por modelo, com os seus rótulos em `bench/rotulos/` (fora do git).
 
 Estado: continua em `localStorage` (`atlas_v3`), com migração sem perda; backup e importação incluem os campos novos.
+
+## Corpo: músculos 3D, ficha e medidas
+
+Abra pelo ☰ → **Corpo** (atalho `9`) ou pelo botão no mapa muscular do Treino. Três abas: **3D**, **Mapa 2D** e **Medidas**.
+
+- **Ficha do músculo** (toque num hotspot 3D ou no mapa 2D): onde fica, função, exercícios do **seu objetivo** (abas Força / Hipertrofia / Resistência), dicas, séries na semana, última vez, recordes e a medida ligada. Botões **+ Treino de hoje** e **+ Modelo**. Catálogo em `shared/musculos.js` (22 músculos; cada exercício só aparece em músculo onde é **principal**; testado).
+- **Medidas com fita** (braço relaxado/contraído, antebraço, peito, cintura, quadril, coxa, panturrilha): uma por dia, repetir no mesmo dia substitui com aviso. São entradas do diário (`unidade cm`), então aparecem também no **Painel** com gráfico. Lógica em `shared/medidas.js`.
+- **Modelo 3D (GLB)**: fica **fora do git** e só sai por `GET /api/modelo3d` (exige login). Onde colocar: `backend/data/modelo3d.glb`, ou a variável `MODELO_3D_FILE`, ou Secret File `modelo3d.glb` no Render (confira o limite de tamanho dos Secret Files antes). Sem modelo, a aba mostra o mapa 2D e as instruções.
+  1. Exporte o corpo do Tripo em **GLB**.
+  2. `npm run otimizar-modelo -- caminho/modelo.glb` (meshopt + texturas WebP 1024 px; mostra antes/depois; salva em `backend/data/modelo3d.glb`). Opções: `--saida`, `--textura 512`. Usa o `gltf-transform` via `npx` (baixa na 1ª vez; não vira dependência do app). **Use meshopt, não Draco** (o decodificador Draco do visualizador vem de CDN, que a CSP bloqueia).
+  3. Sem modelo à mão: `npm run glb-teste` gera um boneco de caixas só para testar.
+- **Pontos (hotspots)**: **Editar pontos** → escolha o músculo → toque no corpo. Ficam salvos neste aparelho (no backup também). **Copiar pontos (JSON)** gera o conteúdo para colar em `frontend/config/hotspots.json` (padrão para outros aparelhos). A cor do ponto segue o volume semanal (mesma escala do mapa 2D).
+- **Visualizador**: `<model-viewer>` 4.4.0 local em `frontend/vendor/` (licença Apache-2.0 ao lado), sem CDN. A CSP ganhou só `'wasm-unsafe-eval'` (decodificador meshopt, WebAssembly; não libera `eval` de JS) e o **hash** do único `<style>` que o visualizador injeta (sem `unsafe-inline`). Ao atualizar o `model-viewer`, o hash pode mudar: o teste `tests/modelo3d-rota.test.js` avisa; recalcule lendo o `<style>` do shadow DOM (SHA-256 em base64) e troque na CSP (`index.html` e `backend/middleware/security.js`).
