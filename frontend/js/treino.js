@@ -2,7 +2,7 @@
    (cronômetro geral, descanso, série a série, 1RM, PRs e resumo no fim). */
 (window.AtlasModules = window.AtlasModules || []).push(function treino(ctx) {
   'use strict';
-  const { $, esc, fmt, fmtShort, todayISO, getState, save, saveQuiet, toast, ask, showOv, uid, SEC } = ctx;
+  const { $, esc, fmt, fmtShort, todayISO, addDays, getState, save, saveQuiet, toast, ask, showOv, uid, SEC } = ctx;
 
   /* ---------- biblioteca ---------- */
   const e = (nome, series, reps, descanso_s, unit = 'kg') => ({ nome, series, reps: String(reps), descanso_s, unit });
@@ -60,6 +60,60 @@
     return best;
   }
 
+  const T = window.AtlasTreino;
+  const incremento = () => { const p = getState().perfil; return p && p.incremento_kg ? p.incremento_kg : 2.5; };
+  /* sessões anteriores (mais antiga → mais recente) de um exercício, vindas do resumo de cada treino */
+  function sessoesDe(nome, unit) {
+    const k = key(nome, unit), out = [];
+    for (const tr of getState().treinos.slice().sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt))
+      for (const x of tr.ex || []) if (key(x.nome, x.unit) === k && x.series.length) out.push({ series: x.series });
+    return out.slice(-3);
+  }
+  /* dupla progressão: sugestão editável (nunca imposta) */
+  function sugestao(nome, unit, repsTxt) {
+    if (unit !== 'kg') return null;
+    const faixa = T.faixaReps(repsTxt), ss = sessoesDe(nome, unit);
+    return faixa && ss.length ? T.sugerirProgressao({ faixa, sessoes: ss, incremento: incremento() }) : null;
+  }
+
+  /* ---------- sugestão de modelo + mapa muscular ---------- */
+  let lado = 'front';
+  const REG = {   // regiões do boneco: [músculo, elemento SVG]; sem estilo inline (CSP): a cor vem de classes
+    front: [['ombros', '<ellipse cx="62" cy="88" rx="16" ry="13"/><ellipse cx="138" cy="88" rx="16" ry="13"/>'], ['peito', '<path d="M72 80h56v34a28 20 0 0 1-56 0z"/>'], ['biceps', '<rect x="40" y="104" width="16" height="44" rx="8"/><rect x="144" y="104" width="16" height="44" rx="8"/>'],
+      ['antebraco', '<rect x="34" y="152" width="14" height="50" rx="7"/><rect x="152" y="152" width="14" height="50" rx="7"/>'], ['abdomen', '<rect x="78" y="124" width="44" height="64" rx="12"/>'],
+      ['quadriceps', '<rect x="66" y="196" width="30" height="92" rx="14"/><rect x="104" y="196" width="30" height="92" rx="14"/>'], ['panturrilha', '<rect x="68" y="296" width="24" height="70" rx="11"/><rect x="108" y="296" width="24" height="70" rx="11"/>']],
+    back: [['trapezio', '<path d="M82 66h36l12 22H70z"/>'], ['ombros', '<ellipse cx="62" cy="92" rx="16" ry="13"/><ellipse cx="138" cy="92" rx="16" ry="13"/>'], ['costas', '<path d="M72 96h56v62a28 22 0 0 1-56 0z"/>'], ['triceps', '<rect x="40" y="104" width="16" height="44" rx="8"/><rect x="144" y="104" width="16" height="44" rx="8"/>'],
+      ['antebraco', '<rect x="34" y="152" width="14" height="50" rx="7"/><rect x="152" y="152" width="14" height="50" rx="7"/>'], ['gluteos', '<rect x="72" y="176" width="56" height="32" rx="16"/>'],
+      ['posterior', '<rect x="66" y="212" width="30" height="76" rx="14"/><rect x="104" y="212" width="30" height="76" rx="14"/>'], ['panturrilha', '<rect x="68" y="296" width="24" height="70" rx="11"/><rect x="108" y="296" width="24" height="70" rx="11"/>']]
+  };
+  const NOMES_M = { peito: 'Peito', costas: 'Costas', ombros: 'Ombros', biceps: 'Bíceps', triceps: 'Tríceps', antebraco: 'Antebraço', abdomen: 'Abdômen', quadriceps: 'Quadríceps', posterior: 'Posterior', gluteos: 'Glúteos', panturrilha: 'Panturrilha', trapezio: 'Trapézio' };
+  function seriesSemana() {
+    const desde = addDays(todayISO(), -6), lista = [];
+    for (const tr of getState().treinos) if (tr.date >= desde) for (const x of tr.ex || []) lista.push({ nome: x.nome, series: x.series.length });
+    return T.seriesPorMusculo(lista);
+  }
+  function renderMapa() {
+    const por = seriesSemana();
+    $('mmMapa').innerHTML = '<svg viewBox="0 0 200 380" role="img" aria-label="Mapa muscular da semana"><circle class="mm-cab" cx="100" cy="36" r="22"/>' +
+      REG[lado].map(([m, g]) => '<g class="mm n' + T.nivelVolume(por[m] || 0) + '">' + g + '</g>').join('') + '</svg>';
+    const itens = Object.entries(por).sort((a, b) => b[1] - a[1]);
+    $('mmLista').textContent = itens.length ? itens.map(([m, n]) => NOMES_M[m] + ' ' + fmt(n) + ' sér.').join(' · ') : 'Nenhuma série nos últimos 7 dias.';
+    $('mmLado').querySelectorAll('[data-lado]').forEach(b => b.classList.toggle('on', b.dataset.lado === lado));
+  }
+  $('mmLado').addEventListener('click', ev => { const b = ev.target.closest('[data-lado]'); if (b) { lado = b.dataset.lado; renderMapa(); } });
+
+  function renderSugestao() {
+    const p = getState().perfil, box = $('trSugCard');
+    if (!p) { $('trSugNome').textContent = 'Preencha o Perfil'; $('trSugMotivo').textContent = 'Com objetivo e dias por semana, o ATLAS sugere um modelo da biblioteca.'; box.querySelectorAll('.field').forEach(f => f.classList.add('hidden')); return; }
+    box.querySelectorAll('.field').forEach(f => f.classList.remove('hidden'));
+    const r = T.sugerirModelo({ objetivo: p.objetivo, dias: p.treinos_semana, nivel: p.nivel, musculo: p.musculo_foco });
+    const m = modelos()[r.id];
+    $('trSugNome').textContent = m ? m.nome : r.id; $('trSugMotivo').textContent = r.motivo;
+    $('trNivel').value = p.nivel || 'intermediario'; $('trInc').value = p.incremento_kg || 2.5;
+  }
+  $('trNivel').addEventListener('change', () => { const p = getState().perfil; if (p) { p.nivel = $('trNivel').value; save(); } });
+  $('trInc').addEventListener('change', () => { const p = getState().perfil, v = Number($('trInc').value); if (p && v >= 0.5 && v <= 10) { p.incremento_kg = v; save(); } });
+
   /* ---------- tela Treino ---------- */
   function renderTela() {
     const s = getState(), a = s.ativo;
@@ -77,6 +131,7 @@
       Object.entries(ms).map(([id, m]) => bloco(m.nome, `${m.dias.length} ${m.dias.length > 1 ? 'dias' : 'dia'}${m.editado ? ' · editado' : ''}`,
         m.dias.map((d, i) => `<span class="md-dia"><button class="btn secondary small" type="button" data-ini="${id}:${i}">${esc(d.nome)}</button><button class="icon-btn sm" type="button" data-edit="${id}:${i}" aria-label="Editar ${esc(d.nome)}"><svg><use href="#i-gear"/></svg></button></span>`).join(''))).join('');
     const ts = s.treinos.slice().sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt).slice(0, 8);
+    renderSugestao(); renderMapa();
     $('trHistorico').innerHTML = ts.length ? ts.map(t => `<div class="hrow"><div class="l"><div class="t">${esc(t.nome)}</div><div class="s">${fmtShort(t.date)} · ${hms(t.duracao_s)} · ${t.series} séries${t.prs.length ? ' · ' + t.prs.length + ' recorde(s)' : ''}</div></div><div class="r"><div class="val">${fmt(t.volume_kg)} kg</div></div></div>`).join('')
       : '<div class="empty">Nenhum treino concluído ainda.</div>';
   }
@@ -135,10 +190,12 @@
     const s = getState();
     if (s.ativo && !(await ask('Já há um treino em andamento', 'Começar outro descarta o atual.', 'Começar outro'))) return;
     const exercicios = dia.exercicios.map(x => {
-      const h = x.unit === 'kg' ? historico(x.nome, 'kg').at(-1) : null;   // sugere a última carga usada
-      const alvo = alvoReps(x.reps);
+      const h = x.unit === 'kg' ? historico(x.nome, 'kg').at(-1) : null;   // sem histórico detalhado: última carga usada
+      const sg = sugestao(x.nome, x.unit, x.reps);
+      const alvo = sg ? sg.reps : alvoReps(x.reps);
+      const carga = sg ? sg.carga : (h ? h.value : null);
       return { nome: x.nome, unit: x.unit, reps: x.reps, descanso_s: x.descanso_s,
-        series: Array.from({ length: x.series }, () => ({ carga: h ? h.value : null, reps: alvo, ok: false })) };
+        series: Array.from({ length: x.series }, () => ({ carga, reps: alvo, ok: false })) };
     });
     const ativo = SEC.sanitizeAtivo({ modeloId, nome: dia.nome, data, inicio: Date.now(), descanso_fim: 0, origem, exercicios });
     if (!ativo) { toast('Não consegui montar o treino.'); return; }
@@ -160,7 +217,8 @@
     $('wkLista').innerHTML = a.exercicios.map((x, xi) => {
       const t = tipoDe(x.unit), ant = historico(x.nome, x.unit).at(-1);
       const dica = ant ? `último: ${fmt(ant.value)} ${x.unit === 'kg' ? 'kg' : x.unit === 's' ? 's' : 'reps'}${ant.reps && x.unit === 'kg' ? ' × ' + ant.reps : ''} · ${fmtShort(ant.date)}` : 'sem histórico';
-      return `<div class="wk-ex"><div class="wk-exh"><b>${esc(x.nome)}</b><span>${x.series.length} × ${esc(x.reps)} · descanso ${x.descanso_s}s · ${esc(dica)}</span></div>
+      const sg = sugestao(x.nome, x.unit, x.reps);
+      return `<div class="wk-ex"><div class="wk-exh"><b>${esc(x.nome)}</b><span>${x.series.length} × ${esc(x.reps)} · descanso ${x.descanso_s}s · ${esc(dica)}</span>${sg ? `<span class="wk-sug">${esc(sg.motivo.replace(/(\d)\.(\d)/g, '$1,$2'))}</span>` : ''}</div>
         ${x.series.map((z, si) => `<div class="wk-set${z.ok ? ' ok' : ''}">
           <span class="n">${si + 1}</span>
           ${t === 'carga' ? `<label><input type="number" inputmode="decimal" min="0" max="1000" step="0.5" value="${z.carga ?? ''}" data-x="${xi}" data-s="${si}" data-f="carga" aria-label="Carga em kg" /><em>kg</em></label>` : ''}
@@ -242,7 +300,7 @@
   function finalizar(a) {
     const s = getState(), fim = Date.now(), prs = [];
     let series = 0, volume = 0;
-    const linhas = [];
+    const linhas = [], exs = [];
     for (const x of a.exercicios) {
       const ok = x.series.filter(z => z.ok && (z.reps || 0) > 0);
       if (!ok.length) continue;
@@ -257,6 +315,7 @@
       const anterior = melhorAnterior(x.nome, x.unit);
       const pr = anterior > 0 && melhor.v > anterior + 1e-9;
       if (pr) prs.push(x.nome);
+      exs.push({ nome: x.nome, unit: x.unit, reps_alvo: x.reps, series: ok.map(z => ({ carga: z.carga || 0, reps: z.reps })) });
       linhas.push({ nome: x.nome, t, n: ok.length, melhor: melhor.z, rm: t === 'carga' ? melhor.v : null, pr });
       // alimenta o Painel: uma medição por exercício (carga da melhor série; reps/tempo)
       ctx.addEntry({
@@ -266,18 +325,24 @@
       });
     }
     const duracao = Math.round((fim - a.inicio) / 1000);
-    s.treinos.push({ id: uid(), date: a.data, nome: a.nome, duracao_s: duracao, series, volume_kg: Math.round(volume), prs, createdAt: fim });
+    const anterior = s.treinos.filter(z => z.nome === a.nome).sort((p, q) => q.date.localeCompare(p.date) || q.createdAt - p.createdAt)[0] || null;
+    const atual = { id: uid(), date: a.data, nome: a.nome, duracao_s: duracao, series, volume_kg: Math.round(volume), prs, ex: exs, createdAt: fim };
+    const cmp = T.comparar(atual, anterior);
+    s.treinos.push(atual);
     if (a.origem === 'atlas') s.done[a.data] = { v: true, t: fim };
     s.ativo = null; clearInterval(relogio); relogio = null;
     showOv('workOv', false); save();
 
     $('rsTitle').textContent = prs.length ? 'Recorde batido!' : 'Bom trabalho!';
-    $('rsCorpo').innerHTML = `<div class="pf-stats">
+    const sinal = n => (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n));
+    const comp = cmp ? `<div class="block-title">Comparado ao último ${esc(a.nome)}</div><div class="hint">Volume ${sinal(cmp.volume_kg)} kg${cmp.volume_pct === null ? '' : ' (' + sinal(cmp.volume_pct) + '%)'} · séries ${sinal(cmp.series)} · duração ${cmp.duracao_s > 0 ? '+' : cmp.duracao_s < 0 ? '−' : ''}${mmss(Math.abs(cmp.duracao_s))}</div>` : '<div class="hint">Primeiro registro deste treino: na próxima vez mostro a comparação.</div>';
+    $('rsCorpo').innerHTML = `${prs.length ? '<div class="trofeu"><svg><use href="#i-trophy"/></svg></div>' : ''}<div class="pf-stats">
         <div class="stat"><div class="k">Duração</div><div class="v">${hms(duracao)}</div></div>
         <div class="stat"><div class="k">Séries</div><div class="v">${series}</div></div>
         <div class="stat"><div class="k">Volume</div><div class="v">${fmt(Math.round(volume))} kg</div></div>
         <div class="stat"><div class="k">Recordes</div><div class="v">${prs.length}</div></div></div>
       ${prs.length ? `<div class="block-title">Recordes (1RM estimado)</div>${linhas.filter(l => l.pr).map(l => `<div class="ex"><div class="mw0"><div class="n">${esc(l.nome)}</div><div class="rx">${l.rm ? `~${fmt(Math.round(l.rm * 10) / 10)} kg` : `${fmt(l.melhor.reps)}`}</div></div></div>`).join('')}` : ''}
+      ${comp}
       <div class="block-title">Resumo</div>
       ${linhas.map(l => `<div class="ex"><div class="mw0"><div class="n">${esc(l.nome)}</div><div class="rx">${l.n} série(s)${l.t === 'carga' ? ' · melhor ' + fmt(l.melhor.carga || 0) + ' kg × ' + fmt(l.melhor.reps) : ' · melhor ' + fmt(l.melhor.reps)}</div></div></div>`).join('')}`;
     showOv('resumoOv', true);

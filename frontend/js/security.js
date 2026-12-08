@@ -113,6 +113,8 @@
       peso_ref_kg: inRange(p.peso_ref_kg, 30, 300),
       agua_meta_ml: Math.round(inRange(p.agua_meta_ml, 500, 10000) ?? 2000),
       treinos_semana: Math.round(inRange(p.treinos_semana, 1, 7) ?? 3),
+      nivel: ['iniciante', 'intermediario', 'avancado'].includes(p.nivel) ? p.nivel : 'intermediario',
+      incremento_kg: inRange(p.incremento_kg, 0.5, 10) ?? 2.5,
       atualizado: ISO.test(String(p.atualizado || '')) ? p.atualizado : null
     };
   }
@@ -257,6 +259,7 @@
         duracao_s: Math.round(inRange(t.duracao_s, 0, 86400) ?? 0), series: Math.round(inRange(t.series, 0, 500) ?? 0),
         volume_kg: Math.round(inRange(t.volume_kg, 0, 10000000) ?? 0),
         prs: (Array.isArray(t.prs) ? t.prs : []).slice(0, 20).map(p => txt(p, 60)).filter(Boolean),
+        ex: (Array.isArray(t.ex) ? t.ex : []).slice(0, 30).map(x => x && typeof x === 'object' && txt(x.nome, 60) ? { nome: txt(x.nome, 60), unit: ['kg', 'reps', 's'].includes(x.unit) ? x.unit : 'reps', reps_alvo: txt(x.reps_alvo, 14), series: (Array.isArray(x.series) ? x.series : []).slice(0, 20).map(z => ({ carga: inRange(z && z.carga, 0, 1000) ?? 0, reps: Math.round(inRange(z && z.reps, 0, 1000) ?? 0) })) } : null).filter(Boolean),
         createdAt: Number.isFinite(Number(t.createdAt)) ? Number(t.createdAt) : 0
       });
     }

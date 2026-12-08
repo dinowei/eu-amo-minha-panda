@@ -741,3 +741,25 @@ body.busy .btn{opacity:.6;pointer-events:none}
 .pf-hist{margin-top:14px;font-size:.82rem}
 .pf-hist li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line-2);list-style:none}
 .pf-hist ul{padding:0;margin:6px 0 0}
+
+/* ===== Bloco D: treino adaptativo, mapa muscular, calendário ===== */
+.row-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.wk-exh .wk-sug{color:var(--lime,#c8f169);font-size:.74rem;line-height:1.35}
+.trofeu{display:flex;justify-content:center;margin:4px 0 12px}
+.trofeu svg{width:64px;height:64px;color:#e8c14a;fill:currentColor}
+.mm-box{display:flex;justify-content:center;margin:4px 0 8px}
+.mm-box svg{width:min(60%,220px);height:auto}
+.mm-cab{fill:rgba(255,255,255,.12)}
+.mm{fill:rgba(255,255,255,.07);stroke:rgba(255,255,255,.14);stroke-width:1}
+.mm.n1{fill:rgba(200,241,105,.28)}.mm.n2{fill:rgba(200,241,105,.5)}.mm.n3{fill:rgba(200,241,105,.75)}.mm.n4{fill:#c8f169}
+.cal-nav{display:flex;gap:6px}
+.cal-grade{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-h{font-size:.68rem;color:var(--muted);text-align:center;padding:2px 0}
+.cal-c{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--glass-2);color:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:2px;cursor:pointer;font:inherit}
+.cal-c.vazio{border:0;background:none;cursor:default}
+.cal-c.hoje{border-color:#c8f169}
+.cal-n{font-size:.8rem}
+.cal-pts{display:flex;gap:3px;min-height:7px}
+.cal-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--muted-2)}
+.cal-dot.ok{background:#7bd88f}.cal-dot.fora{background:#f08a6a}.cal-dot.treino{background:#c8f169;border-radius:2px}.cal-dot.plano{background:transparent;border:1px solid #c8f169}
+.cal-leg{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}

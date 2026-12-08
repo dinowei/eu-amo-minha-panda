@@ -234,6 +234,12 @@
         </div>
       </div>
     </section>
+    <section class="panel" id="calPanel">
+      <div class="panel-head"><div><div class="eyebrow">Calendário</div><h2 class="stage-title" id="calTitulo">—</h2></div>
+        <div class="cal-nav"><button class="icon-btn" type="button" id="calAnt" aria-label="Mês anterior">‹</button><button class="icon-btn" type="button" id="calProx" aria-label="Próximo mês">›</button></div></div>
+      <div id="calGrade" class="cal-grade"></div>
+      <div class="hint cal-leg"><span class="cal-dot ok"></span> dentro da meta <span class="cal-dot fora"></span> fora da meta <span class="cal-dot treino"></span> treinou</div>
+    </section>
     <section class="stage">
       <div class="stage-head">
         <div>
@@ -439,6 +445,21 @@
         <h2 class="session-title" id="trAtivoNome">Treino</h2>
         <p class="hint light" id="trAtivoInfo"></p>
         <div class="actions"><button class="btn white" id="trContinuar" type="button">Continuar treino</button></div>
+      </section>
+      <section class="panel frost" id="trSugCard">
+        <div class="eyebrow">Sugestão para você</div>
+        <h2 class="stage-title" id="trSugNome">—</h2>
+        <p class="hint" id="trSugMotivo"></p>
+        <div class="row-2">
+          <div class="field"><label for="trNivel">Nível</label><select id="trNivel"><option value="iniciante">Iniciante</option><option value="intermediario">Intermediário</option><option value="avancado">Avançado</option></select></div>
+          <div class="field"><label for="trInc">Salto de carga (kg)</label><input id="trInc" type="number" inputmode="decimal" min="0.5" max="10" step="0.5" /></div>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="eyebrow">Mapa muscular · últimos 7 dias</div>
+        <div class="chips" id="mmLado"><button class="chip on" type="button" data-lado="front">Frente</button><button class="chip" type="button" data-lado="back">Costas</button></div>
+        <div id="mmMapa" class="mm-box"></div>
+        <div id="mmLista" class="hint"></div>
       </section>
       <section class="panel glass-strong">
         <div class="eyebrow">Biblioteca</div>
@@ -799,6 +820,14 @@
   </div>
 </div>
 
+<div class="overlay" id="diaOv" aria-hidden="true">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="diaTitle">
+    <div class="grab"></div>
+    <div class="panel-head"><div><div class="eyebrow">Resumo do dia</div><h2 id="diaTitle">—</h2></div><button class="icon-btn" id="diaFechar" type="button" aria-label="Fechar"><svg><use href="#i-close"/></svg></button></div>
+    <div id="diaCorpo"></div>
+  </div>
+</div>
+
 <div class="overlay" id="modeloOv" aria-hidden="true">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mdTitle">
     <div class="grab"></div>
@@ -857,7 +886,9 @@
 <script src="js/perfil.js"></script>
 <script src="js/fila.js"></script>
 <script src="js/diario.js"></script>
+<script src="shared/treino.js"></script>
 <script src="js/treino.js"></script>
+<script src="js/calendario.js"></script>
 <script src="js/acompanha.js"></script>
 <script src="js/atlas.js"></script>
 </body>
