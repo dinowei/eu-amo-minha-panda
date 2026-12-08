@@ -707,3 +707,27 @@ body.busy .btn{opacity:.6;pointer-events:none}
 .rt-consumo select{flex:0 0 130px}
 .rt-consumo input{flex:1;min-width:0}
 .rt-pergunta{color:var(--text);font-weight:600}
+
+/* Registrar, confirmação 2.0, água */
+.btn.big{width:100%;min-height:56px;font-size:1.05rem;justify-content:center}
+.reg-panel .hint{margin-top:10px}
+.rg-menu{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+.rg-op{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:88px;padding:14px;border:1px solid var(--line-2);border-radius:16px;background:rgba(255,255,255,.05);color:var(--text);cursor:pointer;text-align:left}
+.rg-op svg{width:22px;height:22px;color:var(--green)}
+.rg-op b{font-size:.95rem}.rg-op span{font-size:.75rem;color:var(--muted)}
+.rg-op:hover{background:rgba(255,255,255,.1)}
+.rg-lista{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.rg-it{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px;padding:10px 12px;border:1px solid var(--line-2);border-radius:14px;background:rgba(255,255,255,.04);color:var(--text);text-align:left;cursor:pointer}
+.rg-it>div:first-child,.rg-it b{min-width:0}
+.rg-it span{display:block;font-size:.78rem;color:var(--muted)}
+.rg-it .acts{display:flex;gap:8px;flex-shrink:0}
+.ml-item.baixa{border-color:var(--green);box-shadow:0 0 0 1px var(--green) inset}
+.ml-esc{display:flex;gap:6px;margin-top:6px}
+.ml-esc .esc{min-width:44px;min-height:44px;border-radius:12px;border:1px solid var(--line-2);background:rgba(255,255,255,.06);color:var(--text);font-weight:700;cursor:pointer}
+.ml-esc .esc.on{background:var(--green);color:#10140a;border-color:var(--green)}
+.ml-impacto{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06);font-size:.88rem}
+.ml-impacto.passou{border:1px solid #f0a35e}
+.agua-acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.agua-acoes input{width:90px;min-height:44px}
+.agua-acoes .btn{min-height:44px}
+@media (max-width:420px){.rg-menu{grid-template-columns:1fr}}

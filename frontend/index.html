@@ -394,34 +394,22 @@
         <div id="dgTotais"></div>
       </section>
 
-      <section class="panel glass-strong">
-        <div class="eyebrow">Registrar refeição</div>
-        <h2 class="stage-title">O que você comeu?</h2>
-        <div class="field">
-          <label for="dgTipo">Refeição</label>
-          <select id="dgTipo">
-            <option value="cafe">Café da manhã</option><option value="almoco">Almoço</option>
-            <option value="lanche">Lanche</option><option value="jantar">Jantar</option><option value="extra">Extra</option>
-          </select>
+      <section class="panel glass-strong reg-panel">
+        <div class="eyebrow">Registrar</div>
+        <button class="btn big" id="dgRegistrar" type="button"><svg><use href="#i-camera"/></svg>+ Registrar</button>
+        <p class="hint small" id="dgIaInfo">A IA só identifica ou lê. Você confere tudo antes de salvar.</p>
+      </section>
+
+      <section class="panel" id="dgAguaBox">
+        <div class="eyebrow">Água</div>
+        <div id="dgAgua"></div>
+        <div class="agua-acoes">
+          <button class="btn secondary" type="button" data-agua="250">+250 ml</button>
+          <button class="btn secondary" type="button" data-agua="500">+500 ml</button>
+          <input id="dgAguaLivre" type="number" inputmode="numeric" min="1" max="5000" step="50" placeholder="ml" aria-label="Quantidade livre em ml" />
+          <button class="btn ghost" type="button" id="dgAguaAdd">Adicionar</button>
+          <button class="btn ghost" type="button" data-agua="-250" aria-label="Tirar 250 ml">−250</button>
         </div>
-        <div class="field mt6">
-          <label for="dgTexto">Observação (opcional) ou descrição da refeição</label>
-          <input id="dgTexto" maxlength="600" placeholder="Ex.: só comi metade · arroz integral · comi 4 biscoitos · 3 pães de queijo e um café" />
-        </div>
-        <div id="dgFotoBox" class="foto-box hidden">
-          <img id="dgFotoPrev" alt="Foto escolhida" />
-          <div class="fi-b">Foto pronta. A observação acima vai junto na mesma análise.<br><span class="muted">Funciona com pratos e com o rótulo nutricional de embalagens.</span></div>
-          <button class="btn ghost small" id="dgFotoX" type="button">Remover foto</button>
-        </div>
-        <div class="actions">
-          <label class="btn" for="dgFoto"><svg><use href="#i-camera"/></svg>Tirar foto</label>
-          <input id="dgFoto" class="file-in" type="file" accept="image/*" capture="environment" />
-          <label class="btn secondary" for="dgGaleria"><svg><use href="#i-folder"/></svg>Galeria</label>
-          <input id="dgGaleria" class="file-in" type="file" accept="image/jpeg,image/png,image/webp" />
-          <button class="btn secondary" id="dgAnalisar" type="button">Analisar</button>
-          <button class="btn ghost" id="dgManual" type="button">Adicionar à mão</button>
-        </div>
-        <p class="hint small" id="dgIaInfo">A IA só identifica o que há no prato. Você confere tudo antes de salvar.</p>
       </section>
 
       <section class="panel">
@@ -501,6 +489,10 @@
               <input id="pfAlvo" type="number" inputmode="decimal" min="30" max="300" step="0.1" placeholder="—" /></div>
             <div class="field"><label for="pfPrazo">Prazo (semanas, opcional)</label>
               <input id="pfPrazo" type="number" inputmode="numeric" min="1" max="260" step="1" placeholder="—" /></div>
+            <div class="field"><label for="pfAgua">Meta de água (ml por dia)</label>
+              <input id="pfAgua" type="number" inputmode="numeric" min="500" max="10000" step="50" placeholder="2000" /></div>
+            <div class="field"><label for="pfTreinos">Treinos por semana (meta)</label>
+              <input id="pfTreinos" type="number" inputmode="numeric" min="1" max="7" step="1" placeholder="3" /></div>
           </div>
           <div class="actions">
             <button class="btn" id="pfSalvar" type="submit">Salvar perfil</button>
@@ -593,6 +585,78 @@
   </div>
 </div>
 
+<div class="overlay" id="regOv" aria-hidden="true">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rgTitle">
+    <div class="grab"></div>
+    <div class="panel-head">
+      <div><div class="eyebrow">Registrar</div><h2 class="stage-title" id="rgTitle">O que você comeu?</h2></div>
+      <button class="icon-btn" id="rgFechar" type="button" aria-label="Fechar"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div id="rgMenu" class="rg-menu">
+      <button type="button" class="rg-op" data-rg="prato"><svg><use href="#i-camera"/></svg><b>Foto do prato</b><span>com observação opcional</span></button>
+      <button type="button" class="rg-op" data-rg="rotulo"><svg><use href="#i-camera"/></svg><b>Foto do rótulo</b><span>e quanto você comeu</span></button>
+      <button type="button" class="rg-op" data-rg="texto"><svg><use href="#i-food"/></svg><b>Texto livre</b><span>“3 pães de queijo grandes”</span></button>
+      <button type="button" class="rg-op" data-rg="meus"><svg><use href="#i-food"/></svg><b>Meus alimentos</b><span>atalhos que você já usou</span></button>
+      <button type="button" class="rg-op" data-rg="combos"><svg><use href="#i-food"/></svg><b>Refeições salvas</b><span>seus combos</span></button>
+      <button type="button" class="rg-op" data-rg="repetir"><svg><use href="#i-food"/></svg><b>Repetir</b><span>copiar de outro dia</span></button>
+      <button type="button" class="rg-op" data-rg="mao" id="dgManual"><svg><use href="#i-food"/></svg><b>À mão</b><span>informar os números</span></button>
+    </div>
+    <div id="rgCompose" class="hidden">
+      <button class="btn ghost small" type="button" data-rg-voltar>‹ Voltar</button>
+      <div class="field mt6">
+        <label for="dgTipo">Refeição</label>
+        <select id="dgTipo">
+          <option value="cafe">Café da manhã</option><option value="almoco">Almoço</option>
+          <option value="lanche">Lanche</option><option value="jantar">Jantar</option><option value="extra">Extra</option>
+        </select>
+      </div>
+      <div class="field mt6">
+        <label for="dgTexto" id="dgTextoLabel">Observação (opcional)</label>
+        <input id="dgTexto" maxlength="600" placeholder="" />
+      </div>
+      <div id="dgFotoBox" class="foto-box hidden">
+        <img id="dgFotoPrev" alt="Foto escolhida" />
+        <div class="fi-b">Foto pronta. O texto acima vai junto na mesma análise.</div>
+        <button class="btn ghost small" id="dgFotoX" type="button">Remover foto</button>
+      </div>
+      <div class="actions" id="rgFotoAcoes">
+        <label class="btn" for="dgFoto"><svg><use href="#i-camera"/></svg>Tirar foto</label>
+        <input id="dgFoto" class="file-in" type="file" accept="image/*" capture="environment" />
+        <label class="btn secondary" for="dgGaleria"><svg><use href="#i-folder"/></svg>Galeria</label>
+        <input id="dgGaleria" class="file-in" type="file" accept="image/jpeg,image/png,image/webp" />
+      </div>
+      <div class="actions"><button class="btn" id="dgAnalisar" type="button">Analisar</button></div>
+    </div>
+    <div id="rgMeusPane" class="hidden">
+      <button class="btn ghost small" type="button" data-rg-voltar>‹ Voltar</button>
+      <input id="rgMeusBusca" class="mt6" maxlength="80" placeholder="Buscar nos seus atalhos" autocomplete="off" aria-label="Buscar nos seus atalhos" />
+      <div id="rgMeusLista" class="rg-lista"></div>
+    </div>
+    <div id="rgCombosPane" class="hidden">
+      <button class="btn ghost small" type="button" data-rg-voltar>‹ Voltar</button>
+      <div id="rgCombosLista" class="rg-lista"></div>
+    </div>
+    <div id="rgRepetirPane" class="hidden">
+      <button class="btn ghost small" type="button" data-rg-voltar>‹ Voltar</button>
+      <div class="dia-nav mt6">
+        <button class="icon-btn sm" id="rgRepPrev" type="button" aria-label="Dia anterior"><svg class="flip"><use href="#i-right"/></svg></button>
+        <div class="dia-titulo"><div class="eyebrow ink" id="rgRepEy">Ontem</div><h2 id="rgRepData">—</h2></div>
+        <button class="icon-btn sm" id="rgRepNext" type="button" aria-label="Próximo dia"><svg><use href="#i-right"/></svg></button>
+      </div>
+      <div id="rgRepLista" class="rg-lista"></div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="comboOv" aria-hidden="true">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="cbTitle">
+    <h2 id="cbTitle">Salvar como combo</h2>
+    <p class="hint">Dê um nome, como “Meu café padrão”. Depois é só escolher em Registrar → Refeições salvas.</p>
+    <div class="field"><label for="cbNome">Nome</label><input id="cbNome" maxlength="40" /></div>
+    <div class="actions end"><button class="btn ghost" id="cbNao" type="button">Cancelar</button><button class="btn" id="cbSim" type="button">Salvar combo</button></div>
+  </div>
+</div>
+
 <div class="overlay" id="mealOv" aria-hidden="true">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mlTitle">
     <div class="grab"></div>
@@ -607,6 +671,7 @@
           <option value="cafe">Café da manhã</option><option value="almoco">Almoço</option>
           <option value="lanche">Lanche</option><option value="jantar">Jantar</option><option value="extra">Extra</option>
         </select></div>
+      <div class="field"><label for="mlHora">Horário</label><input id="mlHora" type="time" /></div>
     </div>
     <p class="notice hidden" id="mlAviso"></p>
     <div id="mlItens" class="ml-itens"></div>
@@ -616,7 +681,9 @@
       <div id="mlResultados" class="ml-res"></div>
     </div>
     <div class="ml-totais" id="mlTotais"></div>
+    <p class="ml-impacto" id="mlImpacto"></p>
     <div class="actions end">
+      <button class="btn ghost" id="mlCombo" type="button">Salvar como combo</button>
       <button class="btn ghost" id="mlCancelar" type="button">Cancelar</button>
       <button class="btn" id="mlSalvar" type="button">Confirmar e salvar</button>
     </div>
@@ -769,6 +836,7 @@
 <script src="shared/metas.js"></script>
 <script src="shared/acompanhamento.js"></script>
 <script src="shared/rotulo.js"></script>
+<script src="shared/refeicoes.js"></script>
 <script src="js/perfil.js"></script>
 <script src="js/fila.js"></script>
 <script src="js/diario.js"></script>

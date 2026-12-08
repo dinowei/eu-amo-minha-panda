@@ -6,18 +6,20 @@
   const M = window.AtlasMetas;
 
   const OBJ_TXT = { perder: 'Perder peso', ganhar: 'Ganhar massa', recomposicao: 'Recomposição', competicao: 'Competição', foco_musculo: 'Foco em músculo' };
-  const F = ['pfSexo', 'pfIdade', 'pfAltura', 'pfPeso', 'pfAtiv', 'pfObj', 'pfAlvo', 'pfPrazo'];
+  const F = ['pfSexo', 'pfIdade', 'pfAltura', 'pfPeso', 'pfAtiv', 'pfObj', 'pfAlvo', 'pfPrazo', 'pfAgua', 'pfTreinos'];
 
   function ler() {
     return {
       sexo: $('pfSexo').value, idade: $('pfIdade').value, altura_cm: $('pfAltura').value, peso_kg: $('pfPeso').value,
-      atividade: $('pfAtiv').value, objetivo: $('pfObj').value, peso_alvo_kg: $('pfAlvo').value, prazo_semanas: $('pfPrazo').value
+      atividade: $('pfAtiv').value, objetivo: $('pfObj').value, peso_alvo_kg: $('pfAlvo').value, prazo_semanas: $('pfPrazo').value,
+      agua_meta_ml: $('pfAgua').value, treinos_semana: $('pfTreinos').value
     };
   }
   function preencher(p) {
     $('pfSexo').value = p.sexo; $('pfIdade').value = p.idade; $('pfAltura').value = p.altura_cm; $('pfPeso').value = p.peso_kg;
     $('pfAtiv').value = p.atividade; $('pfObj').value = p.objetivo;
     $('pfAlvo').value = p.peso_alvo_kg ?? ''; $('pfPrazo').value = p.prazo_semanas ?? '';
+    $('pfAgua').value = p.agua_meta_ml ?? ''; $('pfTreinos').value = p.treinos_semana ?? '';
   }
 
   /* último peso registrado (indicador "Peso corporal" em kg) */
@@ -116,6 +118,8 @@
   return {
     metasAtuais,
     ultimoPeso,
+    aguaMeta: () => (getState().perfil && getState().perfil.agua_meta_ml) || 2000,
+    treinosMeta: () => (getState().perfil && getState().perfil.treinos_semana) || 3,
     render() {
       const p = getState().perfil, w = ultimoPeso();
       const chave = JSON.stringify([p, w && w.value]);

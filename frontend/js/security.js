@@ -13,7 +13,9 @@
     metrics: 500,                 // indicadores com meta/direção
     done: 5000,                   // marcações de sessão/missão
     refeicoes: 6000,              // refeições guardadas
-    alimentos: 500                // atalhos em "Meus alimentos"
+    alimentos: 500,               // atalhos em "Meus alimentos"
+    combos: 60,                   // refeições salvas
+    agua: 4000                    // dias com água registrada
   });
   const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
   const DIRECTIONS = new Set(['up', 'down', 'neutral']);
@@ -88,6 +90,8 @@
       idade: Math.round(idade), altura_cm: Math.round(altura), peso_kg: peso,
       peso_alvo_kg: inRange(p.peso_alvo_kg, 30, 300),
       prazo_semanas: prazo === null ? null : Math.round(prazo),
+      agua_meta_ml: Math.round(inRange(p.agua_meta_ml, 500, 10000) ?? 2000),
+      treinos_semana: Math.round(inRange(p.treinos_semana, 1, 7) ?? 3),
       atualizado: ISO.test(String(p.atualizado || '')) ? p.atualizado : null
     };
   }
@@ -119,9 +123,33 @@
       }
       if (!itens.length) continue;
       out.push({
-        id: txt(m.id, 64) || String(out.length), date: m.date, tipo: m.tipo, itens,
+        id: txt(m.id, 64) || String(out.length), date: m.date, tipo: m.tipo, itens, hora: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(m.hora || '')) ? m.hora : null,
         texto: txt(m.texto, 600), createdAt: Number.isFinite(Number(m.createdAt)) ? Number(m.createdAt) : 0
       });
+    }
+    return out;
+  }
+
+  /* refeições salvas (combos) e água por dia */
+  function sanitizeCombos(list) {
+    if (!Array.isArray(list)) return [];
+    const out = [];
+    for (const c of list.slice(0, LIMITS.combos)) {
+      if (!c || typeof c !== 'object') continue;
+      const nome = txt(c.nome, 40);
+      const m = sanitizeRefeicoes([{ id: 'x', date: '2000-01-01', tipo: TIPOS.has(c.tipo) ? c.tipo : 'extra', itens: c.itens }])[0];
+      if (!nome || !m) continue;
+      out.push({ id: txt(c.id, 64) || String(out.length), nome, tipo: m.tipo, itens: m.itens });
+    }
+    return out;
+  }
+  function sanitizeAgua(o) {
+    const out = {};
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return out;
+    let n = 0;
+    for (const [d, v] of Object.entries(o)) {
+      if (BAD_KEYS.has(d) || !ISO.test(d) || ++n > LIMITS.agua) continue;
+      const ml = inRange(v, 0, 20000); if (ml !== null && ml > 0) out[d] = Math.round(ml);
     }
     return out;
   }
@@ -214,5 +242,5 @@
     return out;
   }
 
-  return { LIMITS, safeParse, csvCell, sanitizeMetrics, sanitizeDone, sanitizeProgram, sanitizePerfil, sanitizeRefeicoes, sanitizeAlimentos, sanitizeModelos, sanitizeAtivo, sanitizeTreinos };
+  return { LIMITS, safeParse, csvCell, sanitizeMetrics, sanitizeDone, sanitizeProgram, sanitizePerfil, sanitizeRefeicoes, sanitizeAlimentos, sanitizeCombos, sanitizeAgua, sanitizeModelos, sanitizeAtivo, sanitizeTreinos };
 });

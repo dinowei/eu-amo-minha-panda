@@ -10,6 +10,8 @@
   const ROT = { kcal: 'kcal', proteina: 'Proteína', carbo: 'Carboidrato', gordura: 'Gordura', fibra: 'Fibra', acucar: 'Açúcar', sodio: 'Sódio' };
   const UN = { kcal: '', proteina: ' g', carbo: ' g', gordura: ' g', fibra: ' g', acucar: ' g', sodio: ' mg' };
   const r1 = n => Math.round(n * 10) / 10;
+  const RF = window.AtlasRefeicoes;
+  const agoraHHMM = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
   let dia = todayISO();
   let edit = null;          // refeição em confirmação: { id, tipo, itens, texto, foto }
@@ -141,20 +143,20 @@
       const t = somar(m.itens);
       const est = m.itens.some(i => i.fonte === 'estimado' || i.sem_dados);
       return `<div class="meal" data-meal="${esc(m.id)}"><div class="meal-b">
-          <div class="meal-t"><b>${TIPOS[m.tipo]}</b>${est ? '<span class="badge stale">estimado</span>' : ''}</div>
+          <div class="meal-t"><b>${TIPOS[m.tipo]}</b>${m.hora ? ` <span class="muted">${esc(m.hora)}</span>` : ''}${est ? '<span class="badge stale">estimado</span>' : ''}</div>
           <div class="meal-i">${m.itens.map(i => `${esc(i.nome)} (${fmt(i.quantidade_g)} g)`).join(' · ')}</div>
           <div class="meal-m">P ${fmt(t.proteina)} g · C ${fmt(t.carbo)} g · G ${fmt(t.gordura)} g</div>
         </div>
         <div class="meal-k"><b>${fmt(t.kcal)}</b><span>kcal</span>
           <div class="acts"><button class="btn secondary small" data-meal-edit="${esc(m.id)}" type="button">Editar</button><button class="btn danger small" data-meal-del="${esc(m.id)}" type="button">Excluir</button></div></div></div>`;
-    }).join('') : '<div class="empty">Nenhuma refeição neste dia. Tire uma foto ou descreva o que comeu.</div>';
+    }).join('') : '<div class="empty">Nenhuma refeição neste dia. Toque em + Registrar.</div>';
   }
 
   function renderDia() {
     $('dgEyebrow').textContent = rotuloDia(dia);
     $('dgData').textContent = fmtDate(dia);
     $('dgNext').disabled = dia >= todayISO();
-    renderTotais(); renderLista(); renderMeus(); renderFila();
+    renderTotais(); renderLista(); renderMeus(); renderFila(); renderAgua();
     const st = ctx.iaStatus;
     $('dgIaInfo').textContent = st && st.ia === false
       ? 'A IA está desligada (falta NVIDIA_API_KEY no .env). Você ainda pode registrar à mão.'
@@ -164,8 +166,17 @@
   /* ---------- confirmação ---------- */
   function totalSheet() {
     const t = somar(edit.itens);
+    impactoSheet();
     $('mlTotais').innerHTML = `<div class="kcal"><b>${fmt(t.kcal)}</b><span>kcal nesta refeição</span></div>
       <div class="dia-extra"><span>Proteína <b>${fmt(t.proteina)} g</b></span><span>Carboidrato <b>${fmt(t.carbo)} g</b></span><span>Gordura <b>${fmt(t.gordura)} g</b></span><span>Fibra <b>${fmt(t.fibra)} g</b></span><span>Açúcar <b>${fmt(t.acucar)} g</b></span><span>Sódio <b>${fmt(t.sodio)} mg</b></span></div>`;
+  }
+  function impactoSheet() {
+    const dataRef = edit.date || dia;
+    const outras = refeicoesDoDia(dataRef).filter(m => m.id !== edit.id).flatMap(m => m.itens);
+    const r = RF.impacto(somar(outras), somar(edit.itens), metas());
+    const el = $('mlImpacto');
+    el.classList.toggle('passou', Boolean(r.passou));
+    el.textContent = r.temMetas ? r.texto : 'Configure o perfil para ver o impacto nas metas do dia.';
   }
   function itensSheet() {
     $('mlItens').innerHTML = edit.itens.length ? edit.itens.map((it, i) => {
@@ -173,17 +184,21 @@
       const selo = it.fonte === 'taco' ? '<span class="badge ok">tabela</span>' : it.fonte === 'rotulo' ? '<span class="badge ok">rótulo</span>' : it.fonte === 'manual' ? '<span class="badge">à mão</span>' : '<span class="badge stale">estimado</span>';
       const duv = it.confianca < 0.5 ? '<span class="badge stale">confira</span>' : '';
       const sem = it.sem_dados ? '<div class="ml-sem">Sem dados nutricionais: as calorias estão zeradas. Remova ou preencha à mão.</div>' : '';
-      return `<div class="ml-item"><div class="ml-nome"><b>${esc(it.nome)}</b> ${selo} ${duv}
-          <div class="ml-sub">${it.taco_nome ? esc(it.taco_nome) + ' · ' : ''}<span data-kcal="${i}">${fmt(n.kcal)}</span> kcal</div>${sem}</div>
+      const bx = RF.baixa(it) ? ' baixa' : '';
+      const esc3 = [0.5, 1, 2].map(f => `<button type="button" class="esc${RF.escalar(it, f) === it.quantidade_g ? ' on' : ''}" data-esc="${i}:${f}" aria-label="${f === 0.5 ? 'Metade' : f === 1 ? 'Porção original' : 'Dobro'} de ${esc(it.nome)}">${f === 0.5 ? '½' : f + '×'}</button>`).join('');
+      return `<div class="ml-item${bx}"><div class="ml-nome"><b>${esc(it.nome)}</b> ${selo} ${duv}
+          <div class="ml-sub">${it.taco_nome ? esc(it.taco_nome) + ' · ' : ''}<span data-kcal="${i}">${fmt(n.kcal)}</span> kcal</div>${sem}<div class="ml-esc" role="group" aria-label="Porção rápida">${esc3}</div></div>
         <label class="ml-g"><input type="number" inputmode="decimal" min="1" max="3000" step="1" value="${it.quantidade_g}" data-g="${i}" aria-label="Gramas de ${esc(it.nome)}" /><span>g</span></label>
         <button class="icon-btn sm" type="button" data-rm="${i}" aria-label="Remover ${esc(it.nome)}"><svg><use href="#i-close"/></svg></button></div>`;
     }).join('') : '<div class="empty">Nenhum item. Busque abaixo ou adicione à mão.</div>';
     totalSheet();
   }
   function abrirSheet(e, titulo, eyebrow) {
+    showOv('regOv', false);
+    e.itens = RF.ordenarPorConfianca(e.itens.map(it => Object.assign(it, { base_g: it.base_g || it.quantidade_g })));
     edit = e;
     $('mlTitle').textContent = titulo; $('mlEyebrow').textContent = eyebrow;
-    $('mlTipo').value = e.tipo;
+    $('mlTipo').value = e.tipo; $('mlHora').value = e.hora || agoraHHMM();
     const foto = $('mlFoto');
     if (e.foto) { foto.src = e.foto; foto.classList.remove('hidden'); } else { foto.removeAttribute('src'); foto.classList.add('hidden'); }
     const av = $('mlAviso');
@@ -206,6 +221,12 @@
     edit.itens.splice(Number(b.dataset.rm), 1); itensSheet();
   });
   $('mlTipo').addEventListener('change', () => { if (edit) edit.tipo = $('mlTipo').value; });
+  $('mlHora').addEventListener('change', () => { if (edit) edit.hora = RF.horaValida($('mlHora').value); });
+  $('mlItens').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-esc]'); if (!b || !edit) return;
+    const [i, f] = b.dataset.esc.split(':'), it = edit.itens[Number(i)]; if (!it) return;
+    it.quantidade_g = RF.escalar(it, Number(f)); itensSheet();
+  });
 
   async function buscar() {
     const q = $('mlBusca').value.trim(); if (q.length < 2) return;
@@ -239,6 +260,7 @@
     showOv('manualOv', true); setTimeout(() => $('mnNome').focus(), 100);
   }
   $('dgManual').addEventListener('click', () => {
+    showOv('regOv', false);
     if (!edit) { edit = { id: null, tipo: $('dgTipo').value, itens: [], texto: '', foto: null, aberto: false }; abrirSheet(edit, 'Refeição à mão', 'Novo'); }
     abrirManual();
   });
@@ -255,7 +277,7 @@
   $('mlSalvar').addEventListener('click', () => {
     if (!edit || !edit.itens.length) { toast('Adicione pelo menos um item.'); return; }
     const s = getState();
-    const m = SEC.sanitizeRefeicoes([{ id: edit.id || uid(), date: edit.date || dia, tipo: edit.tipo, itens: edit.itens, texto: edit.texto, createdAt: edit.createdAt || Date.now() }])[0];
+    const m = SEC.sanitizeRefeicoes([{ id: edit.id || uid(), date: edit.date || dia, tipo: edit.tipo, hora: RF.horaValida($('mlHora').value), itens: edit.itens, texto: edit.texto, createdAt: edit.createdAt || Date.now() }])[0];
     if (!m) { toast('Refeição inválida.'); return; }
     const i = s.refeicoes.findIndex(x => x.id === m.id);
     if (i >= 0) s.refeicoes[i] = m; else s.refeicoes.push(m);
@@ -268,9 +290,11 @@
   $('mlFechar').addEventListener('click', fecharSheet);
   document.addEventListener('keydown', ev => {
     if (ev.key !== 'Escape') return;
-    if ($('manualOv').classList.contains('on')) showOv('manualOv', false);
+    if ($('comboOv').classList.contains('on')) showOv('comboOv', false);
+    else if ($('manualOv').classList.contains('on')) showOv('manualOv', false);
     else if ($('rotOv').classList.contains('on')) fecharRotulo();
     else if ($('mealOv').classList.contains('on')) fecharSheet();
+    else if ($('regOv').classList.contains('on')) showOv('regOv', false);
   });
 
   /* ---------- editar / excluir ---------- */
@@ -279,7 +303,7 @@
     const s = getState();
     if (ed) {
       const m = s.refeicoes.find(x => x.id === ed.dataset.mealEdit); if (!m) return;
-      abrirSheet({ id: m.id, date: m.date, tipo: m.tipo, itens: JSON.parse(JSON.stringify(m.itens)), texto: m.texto, createdAt: m.createdAt, foto: null }, 'Editar refeição', TIPOS[m.tipo]);
+      abrirSheet({ id: m.id, date: m.date, tipo: m.tipo, hora: m.hora, itens: JSON.parse(JSON.stringify(m.itens)), texto: m.texto, createdAt: m.createdAt, foto: null }, 'Editar refeição', TIPOS[m.tipo]);
     } else if (del) {
       const m = s.refeicoes.find(x => x.id === del.dataset.mealDel); if (!m) return;
       ask('Excluir refeição?', 'Você poderá desfazer logo em seguida.', 'Excluir').then(ok => {
@@ -335,17 +359,17 @@
   const msgIaIndisponivel = () => `IA indisponível por mais ${Math.max(1, Math.ceil((iaVolta - Date.now()) / 60000))} min; volta por volta das ${hhmm(iaVolta)}.`;
   async function enfileirar(imagem, texto) {
     if (!fila) return false;
-    try { await fila.adicionar({ id: uid(), imagem: imagem || null, texto, tipo: $('dgTipo').value, date: dia }); await filaRecarregar(); return true; }
+    try { await fila.adicionar({ id: uid(), imagem: imagem || null, texto, tipo: $('dgTipo').value, date: dia, dica: modoReg === 'rotulo' ? 'rotulo' : 'prato' }); await filaRecarregar(); return true; }
     catch { return false; }
   }
 
   /* chama a análise; devolve { itens, aviso } ou { falhaTemporaria } ou { erro } */
-  async function chamarAnalise(imagem, texto, tipo) {
+  async function chamarAnalise(imagem, texto, tipo, dica) {
     let r;
     try {
       r = await fetch('/api/nutricao/analisar', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imagem: imagem || undefined, texto: texto || undefined, refeicao: tipo })
+        body: JSON.stringify({ imagem: imagem || undefined, texto: texto || undefined, refeicao: tipo, dica: imagem ? dica : undefined })
       });
     } catch { return { falhaTemporaria: 'Sem conexão com o servidor.' }; }
     if (r.status === 401) { location.replace('/login.html'); return { erro: '' }; }
@@ -380,13 +404,13 @@
     ocupado = true; document.body.classList.add('busy');
     $('dgIaInfo').textContent = 'Analisando… isso leva alguns segundos.';
     try {
-      const res = await chamarAnalise(imagem, texto, $('dgTipo').value);
+      const res = await chamarAnalise(imagem, texto, $('dgTipo').value, modoReg === 'rotulo' ? 'rotulo' : 'prato');
       if (res.erro !== undefined) { if (res.erro) toast(res.erro); return; }
       if (res.falhaTemporaria) {
         if (res.voltaEmS) marcarIaIndisponivel(res.voltaEmS);
         const guardou = await enfileirar(imagem, texto);
         toast(guardou ? res.falhaTemporaria + ' Guardei como pendente neste aparelho; tento de novo depois.' : res.falhaTemporaria);
-        if (guardou) { $('dgTexto').value = ''; limparFoto(); }
+        if (guardou) { $('dgTexto').value = ''; limparFoto(); showOv('regOv', false); }
         return;
       }
       if (res.modo === 'rotulo') abrirRotulo(res.dados, imagem, texto, null, dia, $('dgTipo').value);
@@ -403,7 +427,7 @@
     tentando = true; ultimaTentativa = Date.now();
     try {
       for (const p of filaCache.filter(x => x.status === 'pendente')) {
-        const res = await chamarAnalise(p.imagem, p.texto, p.tipo);
+        const res = await chamarAnalise(p.imagem, p.texto, p.tipo, p.dica);
         if (res.falhaTemporaria) { if (res.voltaEmS) { marcarIaIndisponivel(res.voltaEmS); if (forcar) toast(msgIaIndisponivel()); } else if (forcar) toast(res.falhaTemporaria); break; }
         p.tentativas++;
         if (res.erro !== undefined) { if (p.tentativas >= 3) await fila.remover(p.id); else await fila.atualizar(p); continue; }
@@ -439,6 +463,7 @@
   const pos = id => { const n = num(id); return n > 0 ? n : null; };
 
   function abrirRotulo(d, foto, texto, pendenteId, data, tipo) {
+    showOv('regOv', false);
     rot = { foto, texto, pendenteId, data, tipo };
     const r = d.rotulo;
     $('rtNome').value = r.nome_produto; setNum('rtPorcaoG', r.porcao_g); setNum('rtPorcoesEmb', r.porcoes_embalagem);
@@ -507,7 +532,7 @@
     try {
       fotoAtual = await lerImagem(f);
       $('dgFotoPrev').src = fotoAtual; $('dgFotoBox').classList.remove('hidden');
-      $('dgTexto').focus(); toast('Foto pronta. Escreva uma observação (opcional) e toque em Analisar.');
+      $('dgTexto').focus();
     } catch { toast('Não consegui ler essa imagem (tente JPEG, PNG ou WebP).'); }
   }
   $('dgFoto').addEventListener('change', aoEscolherFoto);
@@ -518,12 +543,131 @@
   $('dgPrev').addEventListener('click', () => { dia = addDays(dia, -1); renderDia(); });
   $('dgNext').addEventListener('click', () => { if (dia < todayISO()) { dia = addDays(dia, 1); renderDia(); } });
 
+  /* ---------- + Registrar: menu e painéis ---------- */
+  let modoReg = 'prato';
+  const PAINEIS = ['rgMenu', 'rgCompose', 'rgMeusPane', 'rgCombosPane', 'rgRepetirPane'];
+  function painel(id, titulo) {
+    PAINEIS.forEach(p => $(p).classList.toggle('hidden', p !== id));
+    $('rgTitle').textContent = titulo || 'O que você comeu?';
+  }
+  function abrirRegistrar() { limparFoto(); painel('rgMenu'); showOv('regOv', true); }
+  $('dgRegistrar').addEventListener('click', abrirRegistrar);
+  $('rgFechar').addEventListener('click', () => showOv('regOv', false));
+  $('regOv').addEventListener('click', ev => { if (ev.target.closest('[data-rg-voltar]')) painel('rgMenu'); });
+
+  const COMPOSE = {
+    prato: { titulo: 'Foto do prato', rotulo: 'Observação (opcional)', ph: 'Ex.: só comi metade · arroz integral', foto: true },
+    rotulo: { titulo: 'Foto do rótulo', rotulo: 'Quanto você comeu? (opcional)', ph: 'Ex.: comi 4 · o pacote todo · metade', foto: true },
+    texto: { titulo: 'Texto livre', rotulo: 'O que você comeu?', ph: 'Ex.: 3 pães de queijo grandes e um café', foto: false }
+  };
+  function abrirCompose(modo) {
+    modoReg = modo; const c = COMPOSE[modo];
+    limparFoto(); $('dgTexto').value = '';
+    $('dgTextoLabel').textContent = c.rotulo; $('dgTexto').placeholder = c.ph;
+    $('rgFotoAcoes').classList.toggle('hidden', !c.foto);
+    painel('rgCompose', c.titulo);
+    setTimeout(() => $('dgTexto').focus(), 100);
+  }
+
+  function chipsMeus() {
+    const q = norm($('rgMeusBusca').value);
+    const l = meus().filter(a => !q || norm(a.nome).includes(q)).sort((a, b) => b.usos - a.usos || b.atualizado - a.atualizado).slice(0, 40);
+    $('rgMeusLista').innerHTML = l.length ? l.map(a => `<button type="button" class="rg-it" data-rg-meu="${esc(a.id)}"><b>${esc(a.nome)}</b><span>${fmt(a.g_padrao)} g · ${fmt(nutriDe(itemDeMeu(a)).kcal)} kcal</span></button>`).join('')
+      : '<div class="empty">Nenhum atalho ainda. Confirme uma refeição e eles aparecem aqui.</div>';
+  }
+  $('rgMeusBusca').addEventListener('input', chipsMeus);
+
+  const refeicaoKcal = m => somar(m.itens).kcal;
+  function listaCombos() {
+    const l = getState().combos;
+    $('rgCombosLista').innerHTML = l.length ? l.map(c => `<div class="rg-it"><div><b>${esc(c.nome)}</b><span>${c.itens.length} ite${c.itens.length === 1 ? 'm' : 'ns'} · ${fmt(somar(c.itens).kcal)} kcal</span></div>
+        <div class="acts"><button class="btn small" type="button" data-rg-combo="${esc(c.id)}">Registrar</button><button class="btn danger small" type="button" data-rg-combo-del="${esc(c.id)}">Excluir</button></div></div>`).join('')
+      : '<div class="empty">Nenhuma refeição salva. Na confirmação de uma refeição, use “Salvar como combo”.</div>';
+  }
+  let repDia = addDays(todayISO(), -1);
+  function listaRepetir() {
+    $('rgRepEy').textContent = repDia === addDays(todayISO(), -1) ? 'Ontem' : 'Dia'; $('rgRepData').textContent = fmtDate(repDia);
+    $('rgRepNext').disabled = repDia >= todayISO();
+    const ms = refeicoesDoDia(repDia).sort((a, b) => ORDEM.indexOf(a.tipo) - ORDEM.indexOf(b.tipo));
+    $('rgRepLista').innerHTML = ms.length ? ms.map(m => `<div class="rg-it"><div><b>${TIPOS[m.tipo]}</b><span>${m.itens.map(i => esc(i.nome)).join(' · ')} · ${fmt(refeicaoKcal(m))} kcal</span></div>
+        <button class="btn small" type="button" data-rg-rep="${esc(m.id)}">Copiar</button></div>`).join('')
+      : '<div class="empty">Nenhuma refeição neste dia.</div>';
+  }
+  $('rgRepPrev').addEventListener('click', () => { repDia = addDays(repDia, -1); listaRepetir(); });
+  $('rgRepNext').addEventListener('click', () => { if (repDia < todayISO()) { repDia = addDays(repDia, 1); listaRepetir(); } });
+
+  $('rgMenu').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-rg]'); if (!b) return;
+    const k = b.dataset.rg;
+    if (k === 'prato' || k === 'rotulo' || k === 'texto') abrirCompose(k);
+    else if (k === 'meus') { $('rgMeusBusca').value = ''; chipsMeus(); painel('rgMeusPane', 'Meus alimentos'); }
+    else if (k === 'combos') { listaCombos(); painel('rgCombosPane', 'Refeições salvas'); }
+    else if (k === 'repetir') { listaRepetir(); painel('rgRepetirPane', 'Repetir refeição'); }
+  });
+  $('rgMeusLista').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-rg-meu]'); if (!b) return;
+    const a = meus().find(x => x.id === b.dataset.rgMeu); if (!a) return;
+    abrirSheet({ id: null, date: dia, tipo: $('dgTipo').value, itens: [itemDeMeu(a)], texto: '', foto: null }, 'Meu alimento', 'Confirme antes de salvar');
+  });
+  $('rgCombosLista').addEventListener('click', ev => {
+    const r = ev.target.closest('[data-rg-combo]'), d = ev.target.closest('[data-rg-combo-del]');
+    const s = getState();
+    if (r) {
+      const c = s.combos.find(x => x.id === r.dataset.rgCombo); if (!c) return;
+      abrirSheet(RF.rascunhoDe(c, { data: dia, tipo: c.tipo || tipoPorHora() }), c.nome, 'Combo · confirme antes de salvar');
+    } else if (d) {
+      const c = s.combos.find(x => x.id === d.dataset.rgComboDel); if (!c) return;
+      s.combos = s.combos.filter(x => x.id !== c.id); save(); listaCombos(); toast('Combo excluído.', () => { s.combos.push(c); save(); listaCombos(); });
+    }
+  });
+  $('rgRepLista').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-rg-rep]'); if (!b) return;
+    const m = getState().refeicoes.find(x => x.id === b.dataset.rgRep); if (!m) return;
+    abrirSheet(RF.rascunhoDe(m, { data: dia }), 'Repetir refeição', `Copiada de ${fmtDate(m.date)} · confirme antes de salvar`);
+  });
+
+  /* salvar como combo */
+  $('mlCombo').addEventListener('click', () => {
+    if (!edit || !edit.itens.length) { toast('Adicione itens primeiro.'); return; }
+    $('cbNome').value = ''; showOv('comboOv', true); setTimeout(() => $('cbNome').focus(), 100);
+  });
+  $('cbNao').addEventListener('click', () => showOv('comboOv', false));
+  $('cbSim').addEventListener('click', () => {
+    const c = RF.comboDe({ tipo: edit.tipo, itens: edit.itens }, $('cbNome').value, uid());
+    if (!c) { toast('Dê um nome ao combo.'); return; }
+    const s = getState();
+    const [ok] = SEC.sanitizeCombos([c]);
+    if (!ok) { toast('Combo inválido.'); return; }
+    const i = s.combos.findIndex(x => x.nome.toLowerCase() === ok.nome.toLowerCase());
+    if (i >= 0) s.combos[i] = Object.assign(ok, { id: s.combos[i].id }); else if (s.combos.length < SEC.LIMITS.combos) s.combos.push(ok); else { toast('Limite de combos atingido.'); return; }
+    ctx.saveQuiet(); showOv('comboOv', false); toast(`Combo “${ok.nome}” salvo.`);
+  });
+
+  /* ---------- água ---------- */
+  const aguaDoDia = d => Number(getState().agua[d]) || 0;
+  const aguaMeta = () => (ctx.mods.perfil && ctx.mods.perfil.aguaMeta()) || 2000;
+  function somarAgua(ml, d = todayISO()) { const s = getState(); s.agua = RF.somarAgua(s.agua, d, ml); save(); }
+  function renderAgua() {
+    const v = aguaDoDia(dia), meta = aguaMeta(), pct = Math.min(100, Math.round(v / meta * 100));
+    $('dgAgua').innerHTML = `<div class="mc"><div class="mc-top"><span>${rotuloDia(dia)}</span><b>${fmt(v)} / ${fmt(meta)} ml</b><em>${pct}%</em></div><div class="bar thin"><i data-w="${pct}"></i></div></div>`;
+    $('dgAgua').querySelectorAll('[data-w]').forEach(i => { i.style.width = Math.max(0, Math.min(100, Number(i.dataset.w) || 0)) + '%'; });
+  }
+  $('dgAguaBox').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-agua]');
+    if (b) { somarAgua(Number(b.dataset.agua), dia); return; }
+    if (ev.target.closest('#dgAguaAdd')) {
+      const v = Number($('dgAguaLivre').value);
+      if (!(v >= 1 && v <= 5000)) { toast('Informe de 1 a 5000 ml.'); return; }
+      $('dgAguaLivre').value = ''; somarAgua(v, dia);
+    }
+  });
+
   /* estado da IA (uma vez) */
   fetch('/api/nutricao/status', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(j => { ctx.iaStatus = j; renderDia(); }).catch(() => {});
   $('dgTipo').value = tipoPorHora();
 
   return {
-    totalDoDia, refeicoesDoDia, somar,
+    totalDoDia, refeicoesDoDia, somar, aguaDoDia, aguaMeta, somarAgua,
     render() { renderDia(); }
   };
 });

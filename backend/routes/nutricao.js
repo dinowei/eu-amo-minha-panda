@@ -45,7 +45,7 @@ router.get('/buscar', (req, res) => {
 
 router.post('/analisar', limite, async (req, res) => {
   try {
-    const { imagem, texto, refeicao } = req.body || {};
+    const { imagem, texto, refeicao, dica } = req.body || {};
     const temImagem = typeof imagem === 'string' && imagem.length > 0;
     const desc = typeof texto === 'string' ? texto.trim().slice(0, 600) : '';
     if (imagem !== undefined && typeof imagem !== 'string') return res.status(400).json({ error: 'Imagem inválida.' });
@@ -55,7 +55,7 @@ router.post('/analisar', limite, async (req, res) => {
       if (!v.ok) return res.status(v.status || 400).json({ error: v.erro });
     }
     const ref = REFEICOES.includes(refeicao) ? refeicao : '';
-    const msg = N.montarMensagem({ texto: desc, refeicao: ref, temImagem });
+    const msg = N.montarMensagem({ texto: desc, refeicao: ref, temImagem, dica: dica === 'rotulo' || dica === 'prato' ? dica : '' });
     const usuario = temImagem ? [{ type: 'text', text: msg }, { type: 'image_url', image_url: { url: imagem } }] : msg;
     const base = [{ role: 'system', content: N.SISTEMA }, { role: 'user', content: usuario }];
 
