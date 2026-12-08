@@ -8,4 +8,5 @@ node_modules/
 backend/data/taco.json
 backend/logs/
 bench/fotos/
+bench/rotulos/
 bench/resultados/

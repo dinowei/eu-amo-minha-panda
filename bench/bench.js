@@ -55,6 +55,7 @@ async function chamar(prov, modelo, dataUrl) {
 }
 
 async function main() {
+  if (process.argv.includes('--rotulos')) { require('./rotulos'); return; }   // modo rótulo: outro script
   if (process.argv.includes('--log')) return resumoLog();
   const pesosArq = path.join(DIR, 'pesos.json');
   if (!fs.existsSync(pesosArq)) { console.error('Crie bench/fotos/pesos.json, ex.: { "almoco1.jpg": 420 } (gramas reais do prato).'); process.exit(1); }
