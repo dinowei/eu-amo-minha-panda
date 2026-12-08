@@ -100,3 +100,15 @@ No Diário, depois de escolher a foto aparece a caixa de observação (opcional)
 - **rótulo**: a IA só **lê** a tabela e interpreta o texto como `{tipo: unidades|gramas|porcoes|embalagem, valor}`. As contas são do código (`shared/rotulo.js`, o mesmo no servidor e na tela): unidades → gramas pela medida caseira, porções, embalagem inteira (porção × porções por embalagem), frações ("metade", "1/3") e a proporção dos nutrientes. Sem texto, assume 1 porção e avisa.
 - **Travas**: calorias contra 4P+4C+9G (tolerância 15%) e coerência entre "por porção" e "por 100 g" viram avisos na tela de confirmação, com a tabela editável. Se faltar a medida caseira ou as porções por embalagem para a quantidade pedida, a tela pergunta o dado em vez de chutar.
 - Ao confirmar, o produto vira atalho em "Meus alimentos" (nome editável, porção, medida caseira e valores por 100 g). Depois, "comi 4 <nome do atalho>" resolve local, sem IA. Itens de rótulo têm fonte "rótulo".
+
+## ATLAS v4 (blocos A–H)
+
+- **Hoje** (aba inicial): calorias e proteína que faltam, água (+250/+500 ml), peso e treino do dia. O Plano de 12 semanas ficou no ☰ (atalho `8`).
+- **+ Registrar** no Diário: prato por foto, rótulo (com "comi 4"), texto, Meus alimentos, refeições salvas (combos) e **repetir refeição**. Confirmação mostra o impacto no dia. Nada entra no diário sem confirmação.
+- **Objetivos e metas** (Perfil): perder, ganhar, recomposição, competição, foco muscular e manutenção; metas manuais com avisos; histórico por dia; recálculo só **sugerido** (≥ 2 % de variação de peso). Nunca sugere desidratação, corte de água ou déficit extremo.
+- **Treino adaptativo**: sugestão de modelo (objetivo, dias/semana, nível), **dupla progressão** (sugestão editável de carga e repetições), mapa muscular Frente/Costas (últimos 7 dias), resumo com troféu e comparação com o último treino igual, **calendário do mês** no Painel (dentro/fora da meta, treino feito/planejado, resumo do dia ao tocar).
+- **PWA**: instalável (manifest + ícones em `frontend/icons/`, regenerados com `node scripts/gerar-icones.js`). O service worker (`frontend/sw.js`) guarda **só arquivos estáticos** e **nunca toca em `/api`**; CSP continua estrita (`manifest-src 'self'; worker-src 'self'`). Precisa de https (Render) ou localhost.
+- **Pergunte ao ATLAS** (aba Hoje): perguntas numéricas ("quantas calorias faltam?") são respondidas por **código**; as demais vão à IA (mesma corrente `NUTRI_CHAIN_TEXTO` e mesmo disjuntor) só com um **resumo numérico agregado** (sem fotos, nomes ou texto do diário). Perguntas médicas/de prescrição recebem resposta fixa, sem IA, e respostas da IA que soem como diagnóstico ou prescrição são descartadas.
+- **Bench de rótulo**: `npm run bench -- --rotulos` (veja `bench/README.md`): erro por campo e taxa de JSON inválido por modelo, com os seus rótulos em `bench/rotulos/` (fora do git).
+
+Estado: continua em `localStorage` (`atlas_v3`), com migração sem perda; backup e importação incluem os campos novos.
