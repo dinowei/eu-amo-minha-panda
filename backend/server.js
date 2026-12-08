@@ -21,6 +21,7 @@ app.get('/health', (req, res) => res.json({ ok: true }));
 app.use('/api', require('./routes/auth'));
 app.use('/api', session.requireSession);   // tudo abaixo exige sessão
 app.use('/api/nutricao', require('./routes/nutricao'));
+app.use('/api/modelo3d', require('./routes/modelo3d'));   // GLB fora do git, só com sessão
 app.use('/api', (req, res) => res.status(404).json({ error: 'Não encontrado.' }));
 
 /* ---------- frontend: só a tela de login e seus arquivos são públicos ---------- */

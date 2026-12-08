@@ -13,3 +13,8 @@ bench/resultados/
 
 # Config local do Claude Code
 .claude/
+
+# Modelo 3D do corpo (pessoal, pesado): nunca versionar nem servir como estático
+backend/data/*.glb
+backend/data/*.gltf
+*.glb
