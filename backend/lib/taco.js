@@ -72,7 +72,13 @@ function publico(it) {
   return rest;
 }
 
-function carregarArquivo(arquivo = path.join(__dirname, '..', 'data', 'taco.json')) {
+/* Ordem: TACO_FILE (env) -> backend/data/taco.json -> /etc/secrets/taco.json (Secret Files do Render). */
+function caminhoPadrao() {
+  const candidatos = [process.env.TACO_FILE, path.join(__dirname, '..', 'data', 'taco.json'), '/etc/secrets/taco.json'].filter(Boolean);
+  return candidatos.find(c => { try { return fs.statSync(c).size > 2; } catch { return false; } }) || candidatos[1];
+}
+
+function carregarArquivo(arquivo = caminhoPadrao()) {
   try {
     const dados = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
     return createTaco(Array.isArray(dados) ? dados : dados.alimentos);

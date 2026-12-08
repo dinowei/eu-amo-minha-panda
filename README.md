@@ -79,3 +79,15 @@ As metas são estimativas de uso geral e não substituem nutricionista nem médi
 - **Meus alimentos**: todo item confirmado vira atalho; a busca local vem antes da IA.
 - **Log local** `backend/logs/nutri.jsonl` (modelo, latência, sucesso; sem foto). `npm run bench` compara modelos com as suas fotos (`bench/README.md`).
 - `backend/data/taco.json` não é versionado: importe a TACO localmente (`npm run importar-taco`). No Render, sem esse arquivo os itens aparecem como "estimado".
+
+### taco.json no Render (Secret Files)
+
+O `taco.json` não está no git, então o Render não o recebe no deploy. Suba-o como Secret File:
+
+1. Gere o arquivo no seu computador: `npm run importar-taco -- caminho/da/tabela.csv` (cria `backend/data/taco.json`).
+2. No painel do Render: serviço `atlas` → **Environment** → **Secret Files** → **Add Secret File**.
+3. Em **Filename** digite `taco.json`; em **Contents** cole o conteúdo inteiro do arquivo; salve. O Render monta o arquivo em `/etc/secrets/taco.json`.
+4. Faça um novo deploy (o painel oferece ao salvar). O app procura a tabela nesta ordem: `TACO_FILE` (variável de ambiente), `backend/data/taco.json`, `/etc/secrets/taco.json`. Não precisa configurar mais nada.
+5. Confira em `GET /api/nutricao/status` (logado): o campo `taco` mostra quantos alimentos foram carregados; `0` significa que o arquivo não foi encontrado ou está vazio.
+
+Confira no painel do Render o limite de tamanho por Secret File; a TACO convertida costuma ter algumas centenas de KB.
