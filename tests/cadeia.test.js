@@ -35,7 +35,7 @@ test('timeout de 25 s por chamada (aqui encurtado) e disjuntor de 3 falhas por 3
   await assert.rejects(c.executar({ cadeia: [A], mensagens: [], interpretar: aceita, tipo: 'texto' }));
   assert.equal(chamadas, 3);                          // 3ª falha seguida abriu o disjuntor
   assert.equal(c.aberto('a:m1'), true);
-  await assert.rejects(c.executar({ cadeia: [A], mensagens: [], interpretar: aceita, tipo: 'texto' }), e => e.motivo === 'disjuntor');
+  await assert.rejects(c.executar({ cadeia: [A], mensagens: [], interpretar: aceita, tipo: 'texto' }), e => e.motivo === 'disjuntor' && e.voltaEmS === 1800 && /30 min/.test(e.message));
   assert.equal(chamadas, 3);                          // nem tentou
   agora += 30 * 60 * 1000 + 1;
   assert.equal(c.aberto('a:m1'), false);

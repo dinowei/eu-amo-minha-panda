@@ -146,7 +146,8 @@ test('rota /api/nutricao: validação, nova tentativa e erros amigáveis', async
 
   // status e busca
   const st = await (await fetch(base + '/api/nutricao/status', { headers: { Cookie: cookie } })).json();
-  assert.equal(st.ia, true);
+  assert.deepEqual(st, { ia: true });                                   // só sim/não, nenhum dado
+  assert.equal((await fetch(base + '/api/nutricao/status')).status, 401); // sem login não responde
 });
 
 /* ---- modo rótulo na rota (IA simulada) ---- */

@@ -315,11 +315,24 @@
   function filaRemover(id) { if (fila) fila.remover(id).then(filaRecarregar).catch(() => {}); }
   function renderFila() {
     $('dgFilaBox').classList.toggle('hidden', !filaCache.length);
+    const fora = iaVolta > Date.now();
+    $('dgFilaInfo').textContent = fora ? msgIaIndisponivel() : '';
+    $('dgFilaInfo').classList.toggle('hidden', !fora);
     $('dgFila').innerHTML = filaCache.map(p => `<div class="fila-it">${p.imagem ? `<img alt="" src="${esc(p.imagem)}" />` : ''}
       <div class="fi-b"><b>${esc(TIPOS[p.tipo] || 'Refeição')}</b> · ${esc(fmtDate(p.date))}<br><span class="muted">${p.status === 'pronto' ? 'Análise pronta: revise e confirme.' : p.texto ? esc(p.texto.slice(0, 60)) : 'Foto aguardando análise.'}</span></div>
       <div class="acts">${p.status === 'pronto' ? `<button class="btn small" type="button" data-f-rev="${esc(p.id)}">Revisar</button>` : `<button class="btn secondary small" type="button" data-f-tent="${esc(p.id)}">Tentar agora</button>`}
         <button class="btn danger small" type="button" data-f-del="${esc(p.id)}">Descartar</button></div></div>`).join('');
   }
+  /* disjuntor aberto no servidor: mostra por quanto tempo e volta sozinho a tentar quando passar */
+  let iaVolta = 0, iaTimer = null;
+  const hhmm = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  function marcarIaIndisponivel(segundos) {
+    iaVolta = Date.now() + segundos * 1000;
+    clearTimeout(iaTimer);
+    iaTimer = setTimeout(() => { iaVolta = 0; renderFila(); toast('A IA voltou. Tentando as pendentes.'); tentarPendentes(true); }, Math.min(segundos * 1000 + 500, 2147483000));
+    renderFila();
+  }
+  const msgIaIndisponivel = () => `IA indisponível por mais ${Math.max(1, Math.ceil((iaVolta - Date.now()) / 60000))} min; volta por volta das ${hhmm(iaVolta)}.`;
   async function enfileirar(imagem, texto) {
     if (!fila) return false;
     try { await fila.adicionar({ id: uid(), imagem: imagem || null, texto, tipo: $('dgTipo').value, date: dia }); await filaRecarregar(); return true; }
@@ -337,7 +350,7 @@
     } catch { return { falhaTemporaria: 'Sem conexão com o servidor.' }; }
     if (r.status === 401) { location.replace('/login.html'); return { erro: '' }; }
     const j = await r.json().catch(() => ({}));
-    if (r.status >= 500) return { falhaTemporaria: j.error || 'A IA não respondeu agora.' };
+    if (r.status >= 500) return { falhaTemporaria: j.error || 'A IA não respondeu agora.', voltaEmS: Number(j.volta_em_s) > 0 ? Number(j.volta_em_s) : 0 };
     if (!r.ok) return { erro: j.error || 'Não consegui analisar agora.' };
     if (j.modo === 'rotulo') return { modo: 'rotulo', dados: j };
     const itens = (j.itens || []).map(i => ({ nome: i.nome, quantidade_g: i.quantidade_g, confianca: i.confianca, fonte: i.fonte, taco_nome: i.taco_nome, acucar_estimado: i.acucar_estimado, sem_dados: i.sem_dados, por100g: i.por100g }));
@@ -370,6 +383,7 @@
       const res = await chamarAnalise(imagem, texto, $('dgTipo').value);
       if (res.erro !== undefined) { if (res.erro) toast(res.erro); return; }
       if (res.falhaTemporaria) {
+        if (res.voltaEmS) marcarIaIndisponivel(res.voltaEmS);
         const guardou = await enfileirar(imagem, texto);
         toast(guardou ? res.falhaTemporaria + ' Guardei como pendente neste aparelho; tento de novo depois.' : res.falhaTemporaria);
         if (guardou) { $('dgTexto').value = ''; limparFoto(); }
@@ -385,11 +399,12 @@
   let tentando = false, ultimaTentativa = 0;
   async function tentarPendentes(forcar) {
     if (tentando || !fila || (!forcar && Date.now() - ultimaTentativa < 60000)) return;
+    if (iaVolta > Date.now()) { if (forcar) toast(msgIaIndisponivel()); return; }
     tentando = true; ultimaTentativa = Date.now();
     try {
       for (const p of filaCache.filter(x => x.status === 'pendente')) {
         const res = await chamarAnalise(p.imagem, p.texto, p.tipo);
-        if (res.falhaTemporaria) break;                 // continua offline/instável: tenta mais tarde
+        if (res.falhaTemporaria) { if (res.voltaEmS) { marcarIaIndisponivel(res.voltaEmS); if (forcar) toast(msgIaIndisponivel()); } else if (forcar) toast(res.falhaTemporaria); break; }
         p.tentativas++;
         if (res.erro !== undefined) { if (p.tentativas >= 3) await fila.remover(p.id); else await fila.atualizar(p); continue; }
         p.status = 'pronto'; p.resultado = res.modo === 'rotulo' ? { modo: 'rotulo', dados: res.dados } : { itens: res.itens, aviso: res.aviso };

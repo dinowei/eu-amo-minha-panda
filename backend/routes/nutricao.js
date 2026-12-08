@@ -36,7 +36,7 @@ const cadeia = criarCadeia({
   log: logArquivo(process.env.NUTRI_LOG === 'off' ? null : path.join(__dirname, '..', 'logs', 'nutri.jsonl'))
 });
 
-router.get('/status', (req, res) => res.json({ ia: Object.keys(secrets.PROVEDORES).length > 0 && (secrets.NUTRI_CHAIN_FOTO.concat(secrets.NUTRI_CHAIN_TEXTO)).some(e => secrets.PROVEDORES[e.provedor]), modelo: secrets.NVIDIA_MODEL, taco: taco.tamanho }));
+router.get('/status', (req, res) => res.json({ ia: secrets.NUTRI_CHAIN_FOTO.concat(secrets.NUTRI_CHAIN_TEXTO).some(e => Boolean(secrets.PROVEDORES[e.provedor])) }));   // só sim/não; exige login (requireSession no server.js)
 
 router.get('/buscar', (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 80) : '';
@@ -86,7 +86,7 @@ router.post('/analisar', limite, async (req, res) => {
     if (valor.modo === 'rotulo') return res.json({ ...valor, modelo });
     res.json({ modo: 'prato', itens: valor.itens, total: N.somar(valor.itens), observacoes: valor.observacoes, modelo });
   } catch (err) {
-    if (err instanceof ErroCadeia) return res.status(err.status).json({ error: err.message });
+    if (err instanceof ErroCadeia) return res.status(err.status).json(err.voltaEmS ? { error: err.message, volta_em_s: err.voltaEmS } : { error: err.message });
     console.error('nutricao error:', err && err.message);   // nunca registra foto, texto ou chave
     res.status(500).json({ error: 'Erro interno.' });
   }

@@ -114,7 +114,13 @@ function criarCadeia({ provedores, fetchImpl = fetch, agora = Date.now, timeoutM
         if (motivo === 'chave') break;   // repetir não adianta
       }
     }
-    if (!tentou) throw new ErroCadeia('A IA está indisponível por alguns minutos. Registre à mão ou tente mais tarde.', 503, 'disjuntor');
+    if (!tentou) {
+      const falta = Math.min(...usaveis.map(e => st(e.id).ate - agora()).filter(x => x > 0), PAUSA_MS);
+      const min = Math.max(1, Math.ceil(falta / 60000));
+      const e = new ErroCadeia(`IA indisponível por mais ${min} min. Registre à mão ou tente depois.`, 503, 'disjuntor');
+      e.voltaEmS = Math.ceil(falta / 1000);
+      throw e;
+    }
     const m = ultimo && ultimo.motivo;
     if (m === 'timeout') throw new ErroCadeia('A IA demorou demais. Tente de novo.', 504, m);
     if (m === 'formato' || m === 'validacao') throw new ErroCadeia('A IA respondeu algo que não bate com o prato. Tente de novo, descreva por texto ou registre à mão.', 502, m);
