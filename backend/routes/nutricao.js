@@ -8,6 +8,7 @@ const secrets = require('../config/secrets');
 const { rateLimit } = require('../middleware/security');
 const { carregarArquivo } = require('../lib/taco');
 const N = require('../lib/nutricao');
+const Rot = require('../../shared/rotulo');
 const path = require('node:path');
 const { criarCadeia, logArquivo, ErroCadeia } = require('../lib/cadeia');
 
@@ -61,18 +62,29 @@ router.post('/analisar', limite, async (req, res) => {
     // modelo -> JSON estrito -> tabela -> validador; qualquer falha tenta de novo e depois passa ao próximo modelo
     const interpretar = texto => {
       const obj = N.extrairJSON(texto);
+      if (N.modoDe(obj) === 'rotulo') {
+        // rótulo: a IA lê a tabela e interpreta o texto; as contas são do código (shared/rotulo.js)
+        if (!temImagem) return { erro: 'formato' };
+        const l = Rot.lerRotulo(obj.rotulo);
+        if (!l.ok) return { erro: l.erro === 'implausivel' ? 'validacao' : 'formato' };
+        const bruto = desc && obj.consumo ? obj.consumo : null;       // sem texto do usuário não há consumo a interpretar
+        const analise = Rot.analisar(l.rotulo, bruto);
+        const consumo = bruto ? Rot.consumoDe(bruto) : null;
+        return { valor: { modo: 'rotulo', ...analise, consumo, observacoes: typeof obj.observacoes === 'string' ? obj.observacoes.slice(0, 300) : '' } };
+      }
       if (!N.esquemaEstrito(obj)) return { erro: 'formato' };
       const parsed = N.validarResposta(obj);
       if (!parsed) return { erro: 'formato' };
       const itens = N.resolverItens(parsed.itens, taco);
       if (!N.validarSaida(itens).ok) return { erro: 'validacao' };
-      return { valor: { itens, observacoes: parsed.observacoes } };
+      return { valor: { modo: 'prato', itens, observacoes: parsed.observacoes } };
     };
     const { valor, modelo } = await cadeia.executar({
       cadeia: temImagem ? secrets.NUTRI_CHAIN_FOTO : secrets.NUTRI_CHAIN_TEXTO,
       mensagens: base, interpretar, tipo: temImagem ? 'foto' : 'texto'
     });
-    res.json({ itens: valor.itens, total: N.somar(valor.itens), observacoes: valor.observacoes, modelo });
+    if (valor.modo === 'rotulo') return res.json({ ...valor, modelo });
+    res.json({ modo: 'prato', itens: valor.itens, total: N.somar(valor.itens), observacoes: valor.observacoes, modelo });
   } catch (err) {
     if (err instanceof ErroCadeia) return res.status(err.status).json({ error: err.message });
     console.error('nutricao error:', err && err.message);   // nunca registra foto, texto ou chave

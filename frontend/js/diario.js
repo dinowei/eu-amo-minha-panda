@@ -58,6 +58,34 @@
     const g = m[1] ? Math.min(3000, Math.max(1, Math.round(Number(m[1].replace(',', '.'))))) : null;
     return itemDeMeu(cand[0], g);
   }
+  /* "comi 4 <produto>": atalho de rótulo com medida caseira/porção resolve local, sem IA (conta no shared/rotulo.js) */
+  const PARADA = new Set(['comi', 'comeu', 'tomei', 'bebi', 'de', 'do', 'da', 'dos', 'das', 'o', 'a', 'os', 'as', 'ao', 'no', 'na']);
+  const UNID = { unidade: 'unidades', unidades: 'unidades', un: 'unidades', porcao: 'porcoes', porcoes: 'porcoes', embalagem: 'embalagem', embalagens: 'embalagem',
+    pacote: 'embalagem', pacotes: 'embalagem', g: 'gramas', gr: 'gramas', grama: 'gramas', gramas: 'gramas', ml: 'gramas' };
+  function acharMeuRotulo(texto) {
+    const t = ' ' + norm(texto).replace(/(\d)\s*(g|gr|ml)\b/g, '$1 $2') + ' ';
+    for (const a of meus().filter(x => x.porcao_g).sort((x, y) => y.nome.length - x.nome.length)) {
+      const n = norm(a.nome); if (!n || !t.includes(' ' + n + ' ')) continue;
+      const palavras = t.replace(' ' + n + ' ', ' ').trim().split(' ').filter(w => w && !PARADA.has(w));
+      const med = a.medida ? norm(a.medida.unidade) : '';
+      const iu = palavras.findIndex(w => UNID[w] || (med && (w === med || w + 's' === med || w === med + 's')));
+      let tipo = null;
+      if (iu >= 0) { tipo = UNID[palavras[iu]] || 'unidades'; palavras.splice(iu, 1); }
+      else tipo = a.medida ? 'unidades' : null;
+      const valor = palavras.join(' ');
+      if (!tipo || !valor) return null;
+      const r = window.AtlasRotulo.analisar({ nome_produto: a.nome, porcao_g: a.porcao_g, medida: a.medida, porcoes_embalagem: a.porcoes_embalagem, por_porcao: null, por_100g: a.por100g }, { tipo, valor });
+      return r.item ? { item: r.item, descricao: r.quantidade.descricao } : null;
+    }
+    return null;
+  }
+  function salvarAtalhoRotulo(it) {
+    const s = getState(), info = it._atalho, a = meus().find(x => norm(x.nome) === norm(it.nome));
+    const dados = { porcao_g: info.porcao_g, medida: info.medida, porcoes_embalagem: info.porcoes_embalagem };
+    if (a) Object.assign(a, dados, { fonte: 'rotulo', por100g: Object.assign({}, it.por100g), atualizado: Date.now() });
+    else if (s.alimentos.length < SEC.LIMITS.alimentos) s.alimentos.push(Object.assign({ id: uid(), nome: it.nome, g_padrao: it.quantidade_g, por100g: Object.assign({}, it.por100g), fonte: 'rotulo', usos: 0, atualizado: Date.now() }, dados));
+  }
+
   function lembrarAlimentos(itens) {
     const s = getState(), agora = Date.now();
     for (const it of itens) {
@@ -142,7 +170,7 @@
   function itensSheet() {
     $('mlItens').innerHTML = edit.itens.length ? edit.itens.map((it, i) => {
       const n = nutriDe(it);
-      const selo = it.fonte === 'taco' ? '<span class="badge ok">tabela</span>' : it.fonte === 'manual' ? '<span class="badge">à mão</span>' : '<span class="badge stale">estimado</span>';
+      const selo = it.fonte === 'taco' ? '<span class="badge ok">tabela</span>' : it.fonte === 'rotulo' ? '<span class="badge ok">rótulo</span>' : it.fonte === 'manual' ? '<span class="badge">à mão</span>' : '<span class="badge stale">estimado</span>';
       const duv = it.confianca < 0.5 ? '<span class="badge stale">confira</span>' : '';
       const sem = it.sem_dados ? '<div class="ml-sem">Sem dados nutricionais: as calorias estão zeradas. Remova ou preencha à mão.</div>' : '';
       return `<div class="ml-item"><div class="ml-nome"><b>${esc(it.nome)}</b> ${selo} ${duv}
@@ -231,6 +259,7 @@
     if (!m) { toast('Refeição inválida.'); return; }
     const i = s.refeicoes.findIndex(x => x.id === m.id);
     if (i >= 0) s.refeicoes[i] = m; else s.refeicoes.push(m);
+    edit.itens.filter(i => i._atalho).forEach(salvarAtalhoRotulo);
     lembrarAlimentos(m.itens);
     if (edit.pendenteId) filaRemover(edit.pendenteId);
     fecharSheet(); save(); toast('Refeição salva.');
@@ -240,6 +269,7 @@
   document.addEventListener('keydown', ev => {
     if (ev.key !== 'Escape') return;
     if ($('manualOv').classList.contains('on')) showOv('manualOv', false);
+    else if ($('rotOv').classList.contains('on')) fecharRotulo();
     else if ($('mealOv').classList.contains('on')) fecharSheet();
   });
 
@@ -309,6 +339,7 @@
     const j = await r.json().catch(() => ({}));
     if (r.status >= 500) return { falhaTemporaria: j.error || 'A IA não respondeu agora.' };
     if (!r.ok) return { erro: j.error || 'Não consegui analisar agora.' };
+    if (j.modo === 'rotulo') return { modo: 'rotulo', dados: j };
     const itens = (j.itens || []).map(i => ({ nome: i.nome, quantidade_g: i.quantidade_g, confianca: i.confianca, fonte: i.fonte, taco_nome: i.taco_nome, acucar_estimado: i.acucar_estimado, sem_dados: i.sem_dados, por100g: i.por100g }));
     const aviso = !itens.length ? (j.observacoes || 'A IA não identificou alimentos. Adicione abaixo.') : (j.observacoes || '');
     return { itens: SEC.sanitizeRefeicoes([{ id: 'x', date: dia, tipo: 'extra', itens }])[0]?.itens || [], aviso };
@@ -320,6 +351,12 @@
     if (!imagem && !texto) { toast('Tire uma foto ou descreva o que comeu.'); return; }
     // 1) atalho local: se o texto é um dos "Meus alimentos", nem chama a IA
     if (!imagem) {
+      const rt = acharMeuRotulo(texto);
+      if (rt) {
+        $('dgTexto').value = '';
+        abrirSheet({ id: null, date: dia, tipo: $('dgTipo').value, itens: [rt.item], texto, foto: null, aviso: `Vindo de “Meus alimentos” (sem IA): ${rt.descricao}.` }, 'Do seu atalho:', 'Confirme antes de salvar');
+        return;
+      }
       const meu = acharMeu(texto);
       if (meu) {
         $('dgTexto').value = '';
@@ -335,11 +372,12 @@
       if (res.falhaTemporaria) {
         const guardou = await enfileirar(imagem, texto);
         toast(guardou ? res.falhaTemporaria + ' Guardei como pendente neste aparelho; tento de novo depois.' : res.falhaTemporaria);
-        if (guardou) $('dgTexto').value = '';
+        if (guardou) { $('dgTexto').value = ''; limparFoto(); }
         return;
       }
-      abrirSheet({ id: null, date: dia, tipo: $('dgTipo').value, itens: res.itens, texto, foto: imagem || null, aviso: res.aviso }, 'A IA entendeu:', 'Confirme antes de salvar');
-      $('dgTexto').value = '';
+      if (res.modo === 'rotulo') abrirRotulo(res.dados, imagem, texto, null, dia, $('dgTipo').value);
+      else abrirSheet({ id: null, date: dia, tipo: $('dgTipo').value, itens: res.itens, texto, foto: imagem || null, aviso: res.aviso }, 'A IA entendeu:', 'Confirme antes de salvar');
+      $('dgTexto').value = ''; limparFoto();
     } finally { ocupado = false; document.body.classList.remove('busy'); renderDia(); }
   }
 
@@ -354,7 +392,7 @@
         if (res.falhaTemporaria) break;                 // continua offline/instável: tenta mais tarde
         p.tentativas++;
         if (res.erro !== undefined) { if (p.tentativas >= 3) await fila.remover(p.id); else await fila.atualizar(p); continue; }
-        p.status = 'pronto'; p.resultado = { itens: res.itens, aviso: res.aviso };
+        p.status = 'pronto'; p.resultado = res.modo === 'rotulo' ? { modo: 'rotulo', dados: res.dados } : { itens: res.itens, aviso: res.aviso };
         await fila.atualizar(p); toast('Uma análise pendente ficou pronta. Revise no Diário.');
       }
     } catch { /* fila indisponível: ignora */ }
@@ -366,6 +404,7 @@
     if (del) { filaRemover(del.dataset.fDel); return; }
     if (rev) {
       const p = filaCache.find(x => x.id === rev.dataset.fRev); if (!p || !p.resultado) return;
+      if (p.resultado.modo === 'rotulo') { abrirRotulo(p.resultado.dados, p.imagem, p.texto || '', p.id, p.date, p.tipo); return; }
       abrirSheet({ id: null, date: p.date, tipo: p.tipo, itens: p.resultado.itens, texto: p.texto || '', foto: p.imagem, aviso: p.resultado.aviso, pendenteId: p.id }, 'A IA entendeu:', 'Confirme antes de salvar');
     }
   });
@@ -373,16 +412,93 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tentarPendentes(false); });
   filaRecarregar().then(() => tentarPendentes(false));
 
+  let fotoAtual = null;
+  function limparFoto() { fotoAtual = null; $('dgFotoPrev').removeAttribute('src'); $('dgFotoBox').classList.add('hidden'); }
+  $('dgFotoX').addEventListener('click', limparFoto);
+
+  /* ---------- editor do rótulo nutricional ---------- */
+  const Rot = window.AtlasRotulo;
+  let rot = null;   // { foto, texto, pendenteId, data, tipo }
+  const num = id => { const v = $(id).value.trim().replace(',', '.'); if (v === '') return null; const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : null; };
+  const setNum = (id, v) => { $(id).value = v === null || v === undefined ? '' : String(Math.round(v * 10) / 10); };
+  const pos = id => { const n = num(id); return n > 0 ? n : null; };
+
+  function abrirRotulo(d, foto, texto, pendenteId, data, tipo) {
+    rot = { foto, texto, pendenteId, data, tipo };
+    const r = d.rotulo;
+    $('rtNome').value = r.nome_produto; setNum('rtPorcaoG', r.porcao_g); setNum('rtPorcoesEmb', r.porcoes_embalagem);
+    setNum('rtMedQ', r.medida && r.medida.quantidade); $('rtMedU').value = r.medida ? r.medida.unidade : '';
+    for (const c of Rot.CAMPOS) { setNum('rtP_' + c, r.por_porcao && r.por_porcao[c]); setNum('rtC_' + c, r.por_100g && r.por_100g[c]); }
+    $('rtTipo').value = d.consumo ? d.consumo.tipo : 'porcoes';
+    $('rtValor').value = d.consumo ? String(Math.round(d.consumo.valor * 1000) / 1000) : '';
+    const f = $('rtFoto'); if (foto) { f.src = foto; f.classList.remove('hidden'); } else { f.removeAttribute('src'); f.classList.add('hidden'); }
+    recalcRotulo(); showOv('rotOv', true);
+  }
+  function fecharRotulo() { showOv('rotOv', false); $('rtFoto').removeAttribute('src'); rot = null; }
+  function lerCampos() {
+    const col = k => {
+      const obrig = ['kcal', 'proteina', 'carbo', 'gordura'].every(c => num('rt' + k + '_' + c) !== null);
+      if (!obrig) return null;
+      const v = {}; for (const c of Rot.CAMPOS) v[c] = num('rt' + k + '_' + c) ?? 0; return v;
+    };
+    const q = pos('rtMedQ'), u = $('rtMedU').value.trim().slice(0, 30);
+    return { nome_produto: $('rtNome').value.trim().slice(0, 80) || 'Produto do rótulo', porcao_g: pos('rtPorcaoG'), medida: q && u ? { quantidade: q, unidade: u } : null,
+      porcoes_embalagem: pos('rtPorcoesEmb'), por_porcao: col('P'), por_100g: col('C') };
+  }
+  const consumoAtual = () => { const v = $('rtValor').value.trim(); return v ? { tipo: $('rtTipo').value, valor: v } : null; };
+  function recalcRotulo() {
+    const r = lerCampos(), a = Rot.analisar(r, consumoAtual());
+    const q = a.quantidade;
+    $('rtQtd').innerHTML = q.ok ? esc(q.descricao) : `<span class="rt-pergunta">${esc(q.pergunta)}</span>`;
+    $('rtAvisos').textContent = a.avisos.map(x => x.texto).join(' ');
+    $('rtAvisos').classList.toggle('hidden', !a.avisos.length);
+    if (a.item) {
+      const t = somar([a.item]);
+      $('rtResultado').innerHTML = `<div class="kcal"><b>${fmt(t.kcal)}</b><span>kcal em ${fmt(a.item.quantidade_g)} g</span></div>
+        <div class="dia-extra"><span>Proteína <b>${fmt(t.proteina)} g</b></span><span>Carboidrato <b>${fmt(t.carbo)} g</b></span><span>Gordura <b>${fmt(t.gordura)} g</b></span><span>Açúcar <b>${fmt(t.acucar)} g</b></span><span>Fibra <b>${fmt(t.fibra)} g</b></span><span>Sódio <b>${fmt(t.sodio)} mg</b></span></div>`;
+    } else $('rtResultado').innerHTML = '';
+    $('rtUsar').disabled = !a.item;
+    return a;
+  }
+  /* editar uma coluna refaz a outra (proporção direta pelo peso da porção) */
+  function derivar(origem) {
+    const g = pos('rtPorcaoG'); if (!g) return;
+    const de = origem === 'P' ? 'P' : 'C', para = origem === 'P' ? 'C' : 'P', f = origem === 'P' ? 100 / g : g / 100;
+    for (const c of Rot.CAMPOS) { const v = num('rt' + de + '_' + c); if (v !== null) setNum('rt' + para + '_' + c, v * f); }
+  }
+  $('rotOv').addEventListener('input', ev => {
+    if (!rot) return;
+    const t = ev.target;
+    if (t.dataset && t.dataset.col) derivar(t.dataset.col === 'p' ? 'P' : 'C');
+    else if (t.id === 'rtPorcaoG') derivar(num('rtC_kcal') !== null ? 'C' : 'P');
+    recalcRotulo();
+  });
+  $('rtTipo').addEventListener('change', recalcRotulo);
+  $('rtUsar').addEventListener('click', () => {
+    if (!rot) return;
+    const r = lerCampos(), a = Rot.analisar(r, consumoAtual());
+    if (!a.item) { toast(a.quantidade.pergunta || 'Falta algum dado.'); return; }
+    const item = Object.assign({}, a.item, { _atalho: { porcao_g: r.porcao_g, medida: r.medida, porcoes_embalagem: r.porcoes_embalagem } });
+    const c = rot;
+    fecharRotulo();
+    abrirSheet({ id: null, date: c.data || dia, tipo: c.tipo || $('dgTipo').value, itens: [item], texto: c.texto, foto: c.foto, pendenteId: c.pendenteId, aviso: a.quantidade.descricao }, 'Rótulo lido:', 'Confirme antes de salvar');
+  });
+  $('rtCancelar').addEventListener('click', fecharRotulo);
+  $('rtFechar').addEventListener('click', fecharRotulo);
+
   async function aoEscolherFoto(ev) {
     const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
     if (!/^image\//.test(f.type)) { toast('Escolha uma imagem.'); return; }
-    try { await analisar(await lerImagem(f)); }
-    catch { toast('Não consegui ler essa imagem (tente JPEG, PNG ou WebP).'); }
+    try {
+      fotoAtual = await lerImagem(f);
+      $('dgFotoPrev').src = fotoAtual; $('dgFotoBox').classList.remove('hidden');
+      $('dgTexto').focus(); toast('Foto pronta. Escreva uma observação (opcional) e toque em Analisar.');
+    } catch { toast('Não consegui ler essa imagem (tente JPEG, PNG ou WebP).'); }
   }
   $('dgFoto').addEventListener('change', aoEscolherFoto);
   $('dgGaleria').addEventListener('change', aoEscolherFoto);
-  $('dgAnalisar').addEventListener('click', () => analisar(null));
-  $('dgTexto').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); analisar(null); } });
+  $('dgAnalisar').addEventListener('click', () => analisar(fotoAtual));
+  $('dgTexto').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); analisar(fotoAtual); } });
 
   $('dgPrev').addEventListener('click', () => { dia = addDays(dia, -1); renderDia(); });
   $('dgNext').addEventListener('click', () => { if (dia < todayISO()) { dia = addDays(dia, 1); renderDia(); } });

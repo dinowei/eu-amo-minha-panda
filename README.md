@@ -91,3 +91,12 @@ O `taco.json` não está no git, então o Render não o recebe no deploy. Suba-o
 5. Confira em `GET /api/nutricao/status` (logado): o campo `taco` mostra quantos alimentos foram carregados; `0` significa que o arquivo não foi encontrado ou está vazio.
 
 Confira no painel do Render o limite de tamanho por Secret File; a TACO convertida costuma ter algumas centenas de KB.
+
+## Foto + observação e rótulo nutricional
+
+No Diário, depois de escolher a foto aparece a caixa de observação (opcional) e o botão **Analisar**; o texto vai junto na mesma análise. A IA decide o modo:
+
+- **prato**: o texto entra como correção/contexto ("só comi metade", "arroz integral").
+- **rótulo**: a IA só **lê** a tabela e interpreta o texto como `{tipo: unidades|gramas|porcoes|embalagem, valor}`. As contas são do código (`shared/rotulo.js`, o mesmo no servidor e na tela): unidades → gramas pela medida caseira, porções, embalagem inteira (porção × porções por embalagem), frações ("metade", "1/3") e a proporção dos nutrientes. Sem texto, assume 1 porção e avisa.
+- **Travas**: calorias contra 4P+4C+9G (tolerância 15%) e coerência entre "por porção" e "por 100 g" viram avisos na tela de confirmação, com a tabela editável. Se faltar a medida caseira ou as porções por embalagem para a quantidade pedida, a tela pergunta o dado em vez de chutar.
+- Ao confirmar, o produto vira atalho em "Meus alimentos" (nome editável, porção, medida caseira e valores por 100 g). Depois, "comi 4 <nome do atalho>" resolve local, sem IA. Itens de rótulo têm fonte "rótulo".

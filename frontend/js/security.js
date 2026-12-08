@@ -94,7 +94,7 @@
 
   /* diário alimentar: refeições com itens; números limitados, textos curtos, enums fixos. */
   const TIPOS = new Set(['cafe', 'almoco', 'lanche', 'jantar', 'extra']);
-  const FONTES = new Set(['taco', 'estimado', 'manual']);
+  const FONTES = new Set(['taco', 'estimado', 'manual', 'rotulo']);
   const CAMPOS_N = { kcal: 950, proteina: 100, carbo: 100, gordura: 100, fibra: 60, acucar: 100, sodio: 5000 };
   const txt = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
   function sanitizeRefeicoes(list) {
@@ -142,6 +142,10 @@
       out.push({
         id: txt(a.id, 64) || String(out.length), nome, g_padrao: Math.round(g), por100g,
         fonte: FONTES.has(a.fonte) ? a.fonte : 'estimado',
+        porcao_g: inRange(a.porcao_g, 0.1, 3000),
+        medida: a.medida && typeof a.medida === 'object' && inRange(a.medida.quantidade, 0.01, 100) !== null && txt(a.medida.unidade, 30)
+          ? { quantidade: inRange(a.medida.quantidade, 0.01, 100), unidade: txt(a.medida.unidade, 30) } : null,
+        porcoes_embalagem: inRange(a.porcoes_embalagem, 0.1, 500),
         usos: Math.min(100000, Math.max(0, Math.round(Number(a.usos) || 0))),
         atualizado: Number.isFinite(Number(a.atualizado)) ? Number(a.atualizado) : 0
       });

@@ -694,3 +694,16 @@ body.busy .btn{opacity:.6;pointer-events:none}
 .fila-it img{width:56px;height:56px;object-fit:cover;border-radius:10px}
 .fila-it .fi-b{flex:1;min-width:0;font-size:.85rem}
 .fila-it .acts{display:flex;gap:8px}
+
+/* Diário: foto + observação, editor de rótulo */
+.foto-box{display:flex;align-items:center;gap:12px;margin-top:12px;padding:10px;border:1px solid var(--line-2);border-radius:12px}
+.foto-box img{width:72px;height:72px;object-fit:cover;border-radius:10px}
+.foto-box .fi-b{flex:1;min-width:0;font-size:.82rem}
+.rt-grid{display:grid;grid-template-columns:minmax(90px,1.2fr) 1fr 1fr;gap:8px;align-items:center;margin:12px 0}
+.rt-grid b{font-size:.75rem;color:var(--muted)}
+.rt-grid .rt-l{font-size:.82rem}
+.rt-grid input{min-width:0}
+.rt-consumo{display:flex;gap:8px}
+.rt-consumo select{flex:0 0 130px}
+.rt-consumo input{flex:1;min-width:0}
+.rt-pergunta{color:var(--text);font-weight:600}

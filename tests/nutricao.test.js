@@ -148,3 +148,74 @@ test('rota /api/nutricao: validação, nova tentativa e erros amigáveis', async
   const st = await (await fetch(base + '/api/nutricao/status', { headers: { Cookie: cookie } })).json();
   assert.equal(st.ia, true);
 });
+
+/* ---- modo rótulo na rota (IA simulada) ---- */
+test('rota /api/nutricao: modo rótulo calcula por código e trava incoerências', async t => {
+  let resposta = null;
+  const fake = http.createServer((req, res) => {
+    let b = ''; req.on('data', c => b += c); req.on('end', () => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ message: { content: typeof resposta === 'string' ? resposta : JSON.stringify(resposta) } }] }));
+    });
+  });
+  await new Promise(r => fake.listen(0, '127.0.0.1', r));
+  t.after(() => fake.close());
+  process.env.NUTRI_LOG = 'off';
+  process.env.NVIDIA_BASE_URL = `http://127.0.0.1:${fake.address().port}/v1/chat/completions`;
+  delete require.cache[require.resolve('../backend/config/secrets.js')];
+  for (const k of Object.keys(require.cache)) if (/backend[\\/](server|routes|lib[\\/]cadeia|middleware)/.test(k)) delete require.cache[k];
+  process.env.ATLAS_PASSWORD_HASH = bcrypt.hashSync('uma-senha-longa-123', 4);
+  process.env.JWT_SECRET = 'k7Gh29xQpL0vRt5sWz8mYb3NcD6fJa1E';
+  process.env.NVIDIA_API_KEY = 'chave-falsa-de-teste';
+  const app = require('../backend/server.js');
+  const srv = app.listen(0, '127.0.0.1');
+  await new Promise(r => srv.once('listening', r));
+  t.after(() => srv.close());
+  const base = 'http://127.0.0.1:' + srv.address().port;
+  const login = await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senha: 'uma-senha-longa-123' }) });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const post = body => fetch(base + '/api/nutricao/analisar', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body) });
+  const rotulo = { nome_produto: 'Biscoito Teste', porcao_g: 30, porcao_medida_caseira: { quantidade: 6, unidade: 'biscoitos' }, porcoes_embalagem: 5,
+    por_porcao: { kcal: 135, proteina: 2, carbo: 21, acucares: 5, gordura: 4.5, fibra: 1, sodio: 120 } };
+
+  // 4 unidades -> 20 g, calculado pelo código; a IA só interpretou o texto
+  resposta = { modo: 'rotulo', rotulo, consumo: { tipo: 'unidades', valor: 4 }, observacoes: '' };
+  const j1 = await (await post({ imagem: JPG, texto: 'comi 4 biscoitos' })).json();
+  assert.equal(j1.modo, 'rotulo');
+  assert.equal(j1.quantidade.gramas, 20);
+  assert.equal(j1.item.fonte, 'rotulo');
+  assert.equal(j1.item.quantidade_g, 20);
+  assert.equal(j1.item.por100g.kcal, 450);
+
+  // metade da embalagem (fração em texto)
+  resposta = { modo: 'rotulo', rotulo, consumo: { tipo: 'embalagem', valor: 'metade' } };
+  assert.equal((await (await post({ imagem: JPG, texto: 'metade do pacote' })).json()).quantidade.gramas, 75);
+
+  // sem texto do usuário: a IA não decide a quantidade (mesmo que invente); assume 1 porção
+  resposta = { modo: 'rotulo', rotulo, consumo: { tipo: 'embalagem', valor: 3 } };
+  const j3 = await (await post({ imagem: JPG })).json();
+  assert.equal(j3.quantidade.gramas, 30); assert.equal(j3.quantidade.assumido, true);
+
+  // rótulo sem medida caseira + "unidades": pergunta o dado que falta
+  resposta = { modo: 'rotulo', rotulo: { ...rotulo, porcao_medida_caseira: null }, consumo: { tipo: 'unidades', valor: 4 } };
+  const j4 = await (await post({ imagem: JPG, texto: '4 biscoitos' })).json();
+  assert.equal(j4.quantidade.falta, 'medida_caseira'); assert.equal(j4.item, null);
+
+  // kcal incoerente: volta 200 com aviso para o usuário corrigir
+  resposta = { modo: 'rotulo', rotulo: { ...rotulo, por_porcao: { ...rotulo.por_porcao, kcal: 400 } }, consumo: null };
+  const j5 = await (await post({ imagem: JPG })).json();
+  assert.ok(j5.avisos.some(a => a.codigo === 'kcal_incoerente'));
+
+  // prato continua igual
+  resposta = { itens: [{ nome: 'ovo cozido', quantidade_g: 100, confianca: 0.8, por100g: { kcal: 146, proteina: 13, carbo: 0.6, gordura: 9.5 } }], observacoes: '' };
+  const j7 = await (await post({ imagem: JPG, texto: 'só comi metade' })).json();
+  assert.equal(j7.modo, 'prato'); assert.equal(j7.itens[0].nutri.kcal, 146);
+
+  // (as recusas ficam por último: cada uma conta falhas no disjuntor)
+  // sem foto não existe modo rótulo; tabela impossível é recusada
+  resposta = { modo: 'rotulo', rotulo, consumo: null };
+  assert.equal((await post({ texto: 'biscoito' })).status, 502);
+  resposta = { modo: 'rotulo', rotulo: { ...rotulo, por_100g: { kcal: 9000, proteina: 1, carbo: 1, gordura: 1 } } };
+  assert.equal((await post({ imagem: JPG })).status, 502);
+
+});
