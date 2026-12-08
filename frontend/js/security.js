@@ -12,7 +12,8 @@
     importEntries: 20000,         // medições por importação
     metrics: 500,                 // indicadores com meta/direção
     done: 5000,                   // marcações de sessão/missão
-    refeicoes: 6000               // refeições guardadas
+    refeicoes: 6000,              // refeições guardadas
+    alimentos: 500                // atalhos em "Meus alimentos"
   });
   const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
   const DIRECTIONS = new Set(['up', 'down', 'neutral']);
@@ -125,6 +126,29 @@
     return out;
   }
 
+  /* "Meus alimentos": atalhos reutilizáveis (nome, gramas padrão, nutrientes por 100 g). */
+  function sanitizeAlimentos(list) {
+    if (!Array.isArray(list)) return [];
+    const out = [], vistos = new Set();
+    for (const a of list.slice(0, LIMITS.alimentos)) {
+      if (!a || typeof a !== 'object') continue;
+      const nome = txt(a.nome, 80), g = inRange(a.g_padrao, 1, 3000);
+      if (!nome || g === null) continue;
+      const chave = nome.toLowerCase();
+      if (vistos.has(chave)) continue;
+      vistos.add(chave);
+      const por100g = {};
+      for (const [c, max] of Object.entries(CAMPOS_N)) por100g[c] = inRange(a.por100g && a.por100g[c], 0, max) ?? 0;
+      out.push({
+        id: txt(a.id, 64) || String(out.length), nome, g_padrao: Math.round(g), por100g,
+        fonte: FONTES.has(a.fonte) ? a.fonte : 'estimado',
+        usos: Math.min(100000, Math.max(0, Math.round(Number(a.usos) || 0))),
+        atualizado: Number.isFinite(Number(a.atualizado)) ? Number(a.atualizado) : 0
+      });
+    }
+    return out;
+  }
+
   /* treinos: modelos editados, treino em andamento e histórico de treinos concluídos. */
   const UNITS = new Set(['kg', 'reps', 's']);
   function sanitizeExercicios(list, max = 20) {
@@ -186,5 +210,5 @@
     return out;
   }
 
-  return { LIMITS, safeParse, csvCell, sanitizeMetrics, sanitizeDone, sanitizeProgram, sanitizePerfil, sanitizeRefeicoes, sanitizeModelos, sanitizeAtivo, sanitizeTreinos };
+  return { LIMITS, safeParse, csvCell, sanitizeMetrics, sanitizeDone, sanitizeProgram, sanitizePerfil, sanitizeRefeicoes, sanitizeAlimentos, sanitizeModelos, sanitizeAtivo, sanitizeTreinos };
 });

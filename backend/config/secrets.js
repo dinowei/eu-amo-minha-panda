@@ -25,7 +25,17 @@ const NVIDIA_MODEL = (process.env.NVIDIA_MODEL || 'nvidia/nemotron-nano-12b-v2-v
 const NVIDIA_BASE_URL = (process.env.NVIDIA_BASE_URL || 'https://integrate.api.nvidia.com/v1/chat/completions').trim();
 if (!/^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/.test(NVIDIA_BASE_URL)) fail('NVIDIA_BASE_URL precisa ser https (ou http local para testes).');
 
+/* Corrente de modelos: "provedor:modelo" separados por vírgula. Padrão = só o Nemotron. */
+const { parseCadeia, provedoresDoEnv } = require('../lib/cadeia');
+const padrao = 'nvidia:' + NVIDIA_MODEL;
+const NUTRI_CHAIN_FOTO = parseCadeia(process.env.NUTRI_CHAIN_FOTO || padrao);
+const NUTRI_CHAIN_TEXTO = parseCadeia(process.env.NUTRI_CHAIN_TEXTO || padrao);
+const PROVEDORES = provedoresDoEnv(process.env, { url: NVIDIA_BASE_URL, chave: NVIDIA_API_KEY });
+
 module.exports = Object.freeze({
+  NUTRI_CHAIN_FOTO,
+  NUTRI_CHAIN_TEXTO,
+  PROVEDORES,
   NODE_ENV,
   ATLAS_PASSWORD_HASH,
   JWT_SECRET,

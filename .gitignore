@@ -3,3 +3,9 @@ node_modules/
 .env.*
 !.env.example
 .DS_Store
+
+# TACO importada localmente (não versionar)
+backend/data/taco.json
+backend/logs/
+bench/fotos/
+bench/resultados/

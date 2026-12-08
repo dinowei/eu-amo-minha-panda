@@ -33,7 +33,7 @@ const sign = n => n>0 ? '+' : n<0 ? '−' : '';
 const absFmt = n => fmt(Math.abs(n));
 
 /* ---------- estado ---------- */
-let state = { entries:[], metrics:{}, deleted:[], lastBackup:null, perfil:null, refeicoes:[], modelos:{}, treinos:[], ativo:null };
+let state = { entries:[], metrics:{}, deleted:[], lastBackup:null, perfil:null, refeicoes:[], alimentos:[], modelos:{}, treinos:[], ativo:null };
 let localOK = true;
 
 function sanitizeEntry(e){
@@ -67,6 +67,7 @@ function normalizeState(s){
     done:SEC.sanitizeDone(s.done),
     perfil:SEC.sanitizePerfil(s.perfil),
     refeicoes:SEC.sanitizeRefeicoes(s.refeicoes),
+    alimentos:SEC.sanitizeAlimentos(s.alimentos),
     modelos:SEC.sanitizeModelos(s.modelos),
     treinos:SEC.sanitizeTreinos(s.treinos),
     ativo:SEC.sanitizeAtivo(s.ativo) };
@@ -749,7 +750,7 @@ let tt; function toast(msg, undo){
 }
 
 /* ---------- backup ---------- */
-function backupJSON(){ return JSON.stringify({app:'Projeto ATLAS — Diário de evolução',version:3,exportedAt:new Date().toISOString(),entries:state.entries,metrics:state.metrics,perfil:state.perfil,refeicoes:state.refeicoes,modelos:state.modelos,treinos:state.treinos},null,2); }
+function backupJSON(){ return JSON.stringify({app:'Projeto ATLAS — Diário de evolução',version:3,exportedAt:new Date().toISOString(),entries:state.entries,metrics:state.metrics,perfil:state.perfil,refeicoes:state.refeicoes,alimentos:state.alimentos,modelos:state.modelos,treinos:state.treinos},null,2); }
 async function download(filename, text, type){
   try{
   }catch(err){ if(err && /declin|cancel|reject/i.test(String(err.code||err.message||''))) return false; }
@@ -784,7 +785,7 @@ function importText(text){
     if(!ok) return;
     const del=new Set(fresh.map(e=>e.id)); state.deleted=state.deleted.filter(x=>!del.has(x));
     state.entries.push(...fresh);
-    if(data && !Array.isArray(data)){ const ids2=new Set(state.refeicoes.map(m=>m.id)); SEC.sanitizeRefeicoes(data.refeicoes).forEach(m=>{ if(!ids2.has(m.id)) state.refeicoes.push(m); }); }
+    if(data && !Array.isArray(data)){ const ids2=new Set(state.refeicoes.map(m=>m.id)); SEC.sanitizeRefeicoes(data.refeicoes).forEach(m=>{ if(!ids2.has(m.id)) state.refeicoes.push(m); }); const nomes=new Set(state.alimentos.map(a=>a.nome.toLowerCase())); SEC.sanitizeAlimentos(data.alimentos).forEach(a=>{ if(!nomes.has(a.nome.toLowerCase())) state.alimentos.push(a); }); }
     if(data && !Array.isArray(data) && !state.perfil){ const pf=SEC.sanitizePerfil(data.perfil); if(pf) state.perfil=pf; }
     if(data && !Array.isArray(data)) Object.entries(SEC.sanitizeMetrics(data.metrics)).forEach(([k,v])=>{ if(!state.metrics[k]) state.metrics[k]=v; });
     commit([...new Set(fresh.map(e=>e.date.slice(0,4)))]); $('pasteArea').value=''; $('pasteWrap').classList.add('hidden');

@@ -41,6 +41,47 @@
     return 'Dia';
   }
 
+  /* ---------- Meus alimentos: atalho local, antes de qualquer IA ---------- */
+  const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const meus = () => getState().alimentos || [];
+  function itemDeMeu(a, g) {
+    return { nome: a.nome, quantidade_g: g || a.g_padrao, confianca: 1, fonte: a.fonte, taco_nome: null, acucar_estimado: false, sem_dados: false, por100g: Object.assign({}, a.por100g) };
+  }
+  /* o texto inteiro é "[quantidade] nome de um atalho"? Então não precisa de IA. */
+  function acharMeu(texto) {
+    const m = /^(?:(\d+(?:[.,]\d+)?)\s*(?:g|gr|gramas?|ml)?\s+)?(?:de\s+)?(.+)$/.exec(norm(texto).replace(/(\d)(g|ml)\b/, '$1 $2'));
+    if (!m || m[2].length < 3) return null;
+    const alvo = m[2], lista = meus();
+    const exato = lista.filter(a => norm(a.nome) === alvo);
+    const cand = exato.length ? exato : lista.filter(a => norm(a.nome).includes(alvo));
+    if (cand.length !== 1) return null;
+    const g = m[1] ? Math.min(3000, Math.max(1, Math.round(Number(m[1].replace(',', '.'))))) : null;
+    return itemDeMeu(cand[0], g);
+  }
+  function lembrarAlimentos(itens) {
+    const s = getState(), agora = Date.now();
+    for (const it of itens) {
+      if (it.sem_dados || !(it.quantidade_g >= 1)) continue;
+      const a = meus().find(x => norm(x.nome) === norm(it.nome));
+      if (a) { a.g_padrao = it.quantidade_g; a.por100g = Object.assign({}, it.por100g); a.usos++; a.atualizado = agora; }
+      else if (s.alimentos.length < SEC.LIMITS.alimentos) s.alimentos.push({ id: uid(), nome: it.nome, g_padrao: it.quantidade_g, por100g: Object.assign({}, it.por100g), fonte: it.fonte === 'manual' ? 'manual' : it.fonte, usos: 1, atualizado: agora });
+    }
+  }
+  function renderMeus() {
+    const l = meus().slice().sort((a, b) => b.usos - a.usos || b.atualizado - a.atualizado);
+    $('dgMeus').innerHTML = l.length ? l.map(a => `<span class="chip meu"><button type="button" class="chip-btn" data-meu="${esc(a.id)}">${esc(a.nome)} · ${fmt(a.g_padrao)} g</button><button type="button" class="x" data-meu-rm="${esc(a.id)}" aria-label="Remover ${esc(a.nome)} dos atalhos">×</button></span>`).join('')
+      : '<p class="hint small">Ainda vazio. Confirme uma refeição e os itens aparecem aqui.</p>';
+  }
+  $('dgMeus').addEventListener('click', ev => {
+    const add = ev.target.closest('[data-meu]'), rm = ev.target.closest('[data-meu-rm]');
+    const s = getState();
+    if (rm) { s.alimentos = s.alimentos.filter(a => a.id !== rm.dataset.meuRm); save(); return; }
+    if (!add) return;
+    const a = meus().find(x => x.id === add.dataset.meu); if (!a) return;
+    if (edit) { edit.itens.push(itemDeMeu(a)); itensSheet(); return; }
+    abrirSheet({ id: null, date: dia, tipo: $('dgTipo').value, itens: [itemDeMeu(a)], texto: '', foto: null }, 'Meu alimento', 'Confirme antes de salvar');
+  });
+
   /* ---------- tela do dia ---------- */
   function barra(rotulo, atual, meta, un) {
     const pct = meta > 0 ? Math.min(100, Math.round(atual / meta * 100)) : 0;
@@ -85,7 +126,7 @@
     $('dgEyebrow').textContent = rotuloDia(dia);
     $('dgData').textContent = fmtDate(dia);
     $('dgNext').disabled = dia >= todayISO();
-    renderTotais(); renderLista();
+    renderTotais(); renderLista(); renderMeus(); renderFila();
     const st = ctx.iaStatus;
     $('dgIaInfo').textContent = st && st.ia === false
       ? 'A IA está desligada (falta NVIDIA_API_KEY no .env). Você ainda pode registrar à mão.'
@@ -140,19 +181,23 @@
 
   async function buscar() {
     const q = $('mlBusca').value.trim(); if (q.length < 2) return;
+    edit.locais = meus().filter(a => norm(a.nome).includes(norm(q))).slice(0, 6);
+    const locais = edit.locais.map((a, i) => `<button type="button" class="chip" data-meu-add="${i}">★ ${esc(a.nome)} <span class="muted">${fmt(a.g_padrao)} g</span></button>`).join('');
     try {
       const r = await fetch('/api/nutricao/buscar?q=' + encodeURIComponent(q), { credentials: 'same-origin' });
       if (r.status === 401) { location.replace('/login.html'); return; }
       const j = await r.json();
       edit.achados = j.resultados || [];
-      $('mlResultados').innerHTML = edit.achados.length
+      $('mlResultados').innerHTML = locais + (edit.achados.length
         ? edit.achados.map((a, i) => `<button type="button" class="chip" data-add="${i}">${esc(a.nome)} <span class="muted">${fmt(a.kcal)} kcal/100 g</span></button>`).join('')
-        : '<p class="hint small">Nada encontrado na tabela. Use “Adicionar à mão”.</p>';
-    } catch { toast('Não consegui buscar agora.'); }
+        : (locais ? '' : '<p class="hint small">Nada encontrado na tabela. Use “Adicionar à mão”.</p>'));
+    } catch { $('mlResultados').innerHTML = locais; if (!locais) toast('Não consegui buscar agora.'); }
   }
   $('mlBuscar').addEventListener('click', buscar);
   $('mlBusca').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); buscar(); } });
   $('mlResultados').addEventListener('click', ev => {
+    const l = ev.target.closest('[data-meu-add]');
+    if (l && edit) { const a = (edit.locais || [])[Number(l.dataset.meuAdd)]; if (a) { edit.itens.push(itemDeMeu(a)); $('mlResultados').innerHTML = ''; $('mlBusca').value = ''; itensSheet(); } return; }
     const b = ev.target.closest('[data-add]'); if (!b || !edit) return;
     const a = edit.achados[Number(b.dataset.add)]; if (!a) return;
     edit.itens.push({ nome: a.nome, quantidade_g: 100, confianca: 1, fonte: 'taco', taco_nome: null, acucar_estimado: true, sem_dados: false,
@@ -186,6 +231,8 @@
     if (!m) { toast('Refeição inválida.'); return; }
     const i = s.refeicoes.findIndex(x => x.id === m.id);
     if (i >= 0) s.refeicoes[i] = m; else s.refeicoes.push(m);
+    lembrarAlimentos(m.itens);
+    if (edit.pendenteId) filaRemover(edit.pendenteId);
     fecharSheet(); save(); toast('Refeição salva.');
   });
   $('mlCancelar').addEventListener('click', fecharSheet);
@@ -231,27 +278,100 @@
     });
   }
 
+  /* ---------- fila offline (IndexedDB) ---------- */
+  const fila = window.AtlasFila;
+  let filaCache = [];
+  async function filaRecarregar() { try { filaCache = fila ? await fila.listar() : []; } catch { filaCache = []; } renderFila(); }
+  function filaRemover(id) { if (fila) fila.remover(id).then(filaRecarregar).catch(() => {}); }
+  function renderFila() {
+    $('dgFilaBox').classList.toggle('hidden', !filaCache.length);
+    $('dgFila').innerHTML = filaCache.map(p => `<div class="fila-it">${p.imagem ? `<img alt="" src="${esc(p.imagem)}" />` : ''}
+      <div class="fi-b"><b>${esc(TIPOS[p.tipo] || 'Refeição')}</b> · ${esc(fmtDate(p.date))}<br><span class="muted">${p.status === 'pronto' ? 'Análise pronta: revise e confirme.' : p.texto ? esc(p.texto.slice(0, 60)) : 'Foto aguardando análise.'}</span></div>
+      <div class="acts">${p.status === 'pronto' ? `<button class="btn small" type="button" data-f-rev="${esc(p.id)}">Revisar</button>` : `<button class="btn secondary small" type="button" data-f-tent="${esc(p.id)}">Tentar agora</button>`}
+        <button class="btn danger small" type="button" data-f-del="${esc(p.id)}">Descartar</button></div></div>`).join('');
+  }
+  async function enfileirar(imagem, texto) {
+    if (!fila) return false;
+    try { await fila.adicionar({ id: uid(), imagem: imagem || null, texto, tipo: $('dgTipo').value, date: dia }); await filaRecarregar(); return true; }
+    catch { return false; }
+  }
+
+  /* chama a análise; devolve { itens, aviso } ou { falhaTemporaria } ou { erro } */
+  async function chamarAnalise(imagem, texto, tipo) {
+    let r;
+    try {
+      r = await fetch('/api/nutricao/analisar', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imagem: imagem || undefined, texto: texto || undefined, refeicao: tipo })
+      });
+    } catch { return { falhaTemporaria: 'Sem conexão com o servidor.' }; }
+    if (r.status === 401) { location.replace('/login.html'); return { erro: '' }; }
+    const j = await r.json().catch(() => ({}));
+    if (r.status >= 500) return { falhaTemporaria: j.error || 'A IA não respondeu agora.' };
+    if (!r.ok) return { erro: j.error || 'Não consegui analisar agora.' };
+    const itens = (j.itens || []).map(i => ({ nome: i.nome, quantidade_g: i.quantidade_g, confianca: i.confianca, fonte: i.fonte, taco_nome: i.taco_nome, acucar_estimado: i.acucar_estimado, sem_dados: i.sem_dados, por100g: i.por100g }));
+    const aviso = !itens.length ? (j.observacoes || 'A IA não identificou alimentos. Adicione abaixo.') : (j.observacoes || '');
+    return { itens: SEC.sanitizeRefeicoes([{ id: 'x', date: dia, tipo: 'extra', itens }])[0]?.itens || [], aviso };
+  }
+
   async function analisar(imagem) {
     if (ocupado) return;
     const texto = $('dgTexto').value.trim();
     if (!imagem && !texto) { toast('Tire uma foto ou descreva o que comeu.'); return; }
+    // 1) atalho local: se o texto é um dos "Meus alimentos", nem chama a IA
+    if (!imagem) {
+      const meu = acharMeu(texto);
+      if (meu) {
+        $('dgTexto').value = '';
+        abrirSheet({ id: null, date: dia, tipo: $('dgTipo').value, itens: [meu], texto, foto: null, aviso: 'Vindo de “Meus alimentos” (sem IA).' }, 'Do seu atalho:', 'Confirme antes de salvar');
+        return;
+      }
+    }
     ocupado = true; document.body.classList.add('busy');
     $('dgIaInfo').textContent = 'Analisando… isso leva alguns segundos.';
     try {
-      const r = await fetch('/api/nutricao/analisar', {
-        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imagem: imagem || undefined, texto: texto || undefined, refeicao: $('dgTipo').value })
-      });
-      if (r.status === 401) { location.replace('/login.html'); return; }
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) { toast(j.error || 'Não consegui analisar agora.'); return; }
-      const itens = (j.itens || []).map(i => ({ nome: i.nome, quantidade_g: i.quantidade_g, confianca: i.confianca, fonte: i.fonte, taco_nome: i.taco_nome, acucar_estimado: i.acucar_estimado, sem_dados: i.sem_dados, por100g: i.por100g }));
-      const aviso = !itens.length ? (j.observacoes || 'A IA não identificou alimentos. Adicione abaixo.') : (j.observacoes || '');
-      abrirSheet({ id: null, date: dia, tipo: $('dgTipo').value, itens: SEC.sanitizeRefeicoes([{ id: 'x', date: dia, tipo: 'extra', itens }])[0]?.itens || [], texto, foto: imagem || null, aviso }, 'A IA entendeu:', 'Confirme antes de salvar');
+      const res = await chamarAnalise(imagem, texto, $('dgTipo').value);
+      if (res.erro !== undefined) { if (res.erro) toast(res.erro); return; }
+      if (res.falhaTemporaria) {
+        const guardou = await enfileirar(imagem, texto);
+        toast(guardou ? res.falhaTemporaria + ' Guardei como pendente neste aparelho; tento de novo depois.' : res.falhaTemporaria);
+        if (guardou) $('dgTexto').value = '';
+        return;
+      }
+      abrirSheet({ id: null, date: dia, tipo: $('dgTipo').value, itens: res.itens, texto, foto: imagem || null, aviso: res.aviso }, 'A IA entendeu:', 'Confirme antes de salvar');
       $('dgTexto').value = '';
-    } catch { toast('Sem conexão com o servidor.'); }
-    finally { ocupado = false; document.body.classList.remove('busy'); renderDia(); }
+    } finally { ocupado = false; document.body.classList.remove('busy'); renderDia(); }
   }
+
+  /* tenta de novo as pendentes (uma por vez). Resultado vira "pronto": só entra no diário depois de você confirmar. */
+  let tentando = false, ultimaTentativa = 0;
+  async function tentarPendentes(forcar) {
+    if (tentando || !fila || (!forcar && Date.now() - ultimaTentativa < 60000)) return;
+    tentando = true; ultimaTentativa = Date.now();
+    try {
+      for (const p of filaCache.filter(x => x.status === 'pendente')) {
+        const res = await chamarAnalise(p.imagem, p.texto, p.tipo);
+        if (res.falhaTemporaria) break;                 // continua offline/instável: tenta mais tarde
+        p.tentativas++;
+        if (res.erro !== undefined) { if (p.tentativas >= 3) await fila.remover(p.id); else await fila.atualizar(p); continue; }
+        p.status = 'pronto'; p.resultado = { itens: res.itens, aviso: res.aviso };
+        await fila.atualizar(p); toast('Uma análise pendente ficou pronta. Revise no Diário.');
+      }
+    } catch { /* fila indisponível: ignora */ }
+    finally { tentando = false; await filaRecarregar(); }
+  }
+  $('dgFila').addEventListener('click', ev => {
+    const rev = ev.target.closest('[data-f-rev]'), tent = ev.target.closest('[data-f-tent]'), del = ev.target.closest('[data-f-del]');
+    if (tent) { tentarPendentes(true); return; }
+    if (del) { filaRemover(del.dataset.fDel); return; }
+    if (rev) {
+      const p = filaCache.find(x => x.id === rev.dataset.fRev); if (!p || !p.resultado) return;
+      abrirSheet({ id: null, date: p.date, tipo: p.tipo, itens: p.resultado.itens, texto: p.texto || '', foto: p.imagem, aviso: p.resultado.aviso, pendenteId: p.id }, 'A IA entendeu:', 'Confirme antes de salvar');
+    }
+  });
+  window.addEventListener('online', () => tentarPendentes(true));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tentarPendentes(false); });
+  filaRecarregar().then(() => tentarPendentes(false));
 
   async function aoEscolherFoto(ev) {
     const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;

@@ -42,6 +42,33 @@ function validarResposta(obj) {
   return { itens, observacoes: typeof obj.observacoes === 'string' ? obj.observacoes.slice(0, 300) : '' };
 }
 
+/* Esquema estrito do que a IA devolveu (antes de limpar). Rejeita em vez de "consertar". */
+function esquemaEstrito(obj) {
+  if (!obj || typeof obj !== 'object' || !Array.isArray(obj.itens) || obj.itens.length > 25) return false;
+  if ('observacoes' in obj && typeof obj.observacoes !== 'string') return false;
+  return obj.itens.every(it => it && typeof it === 'object'
+    && typeof it.nome === 'string' && it.nome.trim().length > 0
+    && Number.isFinite(Number(it.quantidade_g)) && Number(it.quantidade_g) >= 1
+    && (it.confianca === undefined || Number.isFinite(Number(it.confianca)))
+    && (it.por100g === undefined || (it.por100g && typeof it.por100g === 'object' && !Array.isArray(it.por100g))));
+}
+
+const LIMITE_ITEM_G = 2000, LIMITE_ITEM_KCAL = 2500, LIMITE_REFEICAO_KCAL = 4000;
+
+/* Validação por código do resultado já resolvido: gramas plausíveis, teto de calorias,
+   fonte conhecida (tabela ou "estimado"). Devolve { ok:true } ou { ok:false, motivo }. */
+function validarSaida(itens) {
+  let kcal = 0;
+  for (const it of itens) {
+    if (it.fonte !== 'taco' && it.fonte !== 'estimado') return { ok: false, motivo: 'fonte' };
+    if (!(it.quantidade_g >= 1 && it.quantidade_g <= LIMITE_ITEM_G)) return { ok: false, motivo: 'gramas' };
+    if (it.nutri.kcal > LIMITE_ITEM_KCAL) return { ok: false, motivo: 'kcal_item' };
+    kcal += it.nutri.kcal;
+  }
+  if (kcal > LIMITE_REFEICAO_KCAL) return { ok: false, motivo: 'kcal_refeicao' };
+  return { ok: true };
+}
+
 function valores(por100g, gramas) {
   const f = gramas / 100;
   const o = {};
@@ -104,4 +131,4 @@ function montarMensagem({ texto, refeicao, temImagem }) {
   ].filter(Boolean).join(' ');
 }
 
-module.exports = { CAMPOS, extrairJSON, validarResposta, resolverItens, somar, valores, SISTEMA, montarMensagem };
+module.exports = { CAMPOS, extrairJSON, validarResposta, esquemaEstrito, validarSaida, LIMITE_REFEICAO_KCAL, resolverItens, somar, valores, SISTEMA, montarMensagem };

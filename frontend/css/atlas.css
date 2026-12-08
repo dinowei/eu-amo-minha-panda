@@ -684,3 +684,13 @@ body.busy .btn{opacity:.6;pointer-events:none}
 .ac-stats .stat{background:rgba(255,255,255,.045);border-color:var(--line)}
 .ac-stats .stat .k,.ac-stats .stat .d{color:var(--muted)}
 .ac-stats .stat .v{color:var(--text)}
+
+/* Diário: Meus alimentos e fila offline */
+.chips.meus{flex-wrap:wrap;overflow:visible;margin-bottom:0}
+.meu{display:inline-flex;align-items:center;gap:2px}
+.meu .x{border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:1rem;padding:0 6px;line-height:1}
+.fila-it{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line-2)}
+.fila-it:first-child{border-top:0}
+.fila-it img{width:56px;height:56px;object-fit:cover;border-radius:10px}
+.fila-it .fi-b{flex:1;min-width:0;font-size:.85rem}
+.fila-it .acts{display:flex;gap:8px}

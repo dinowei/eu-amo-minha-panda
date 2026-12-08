@@ -8,10 +8,11 @@ const secrets = require('../config/secrets');
 const { rateLimit } = require('../middleware/security');
 const { carregarArquivo } = require('../lib/taco');
 const N = require('../lib/nutricao');
+const path = require('node:path');
+const { criarCadeia, logArquivo, ErroCadeia } = require('../lib/cadeia');
 
 const taco = carregarArquivo();
 const MAX_IMG = 5 * 1024 * 1024;
-const TIMEOUT_MS = 45000;
 const REFEICOES = ['cafe', 'almoco', 'lanche', 'jantar', 'extra'];
 
 const limite = rateLimit({ windowMs: 60 * 60 * 1000, max: 30 });
@@ -29,30 +30,12 @@ function imagemValida(dataUrl) {
   return ok ? { ok: true } : { erro: 'O arquivo não é uma imagem válida.' };
 }
 
-class ErroIA extends Error { constructor(msg, status) { super(msg); this.status = status; } }
+const cadeia = criarCadeia({
+  provedores: secrets.PROVEDORES,
+  log: logArquivo(process.env.NUTRI_LOG === 'off' ? null : path.join(__dirname, '..', 'logs', 'nutri.jsonl'))
+});
 
-async function chamarModelo(mensagens) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-  let r;
-  try {
-    r = await fetch(secrets.NVIDIA_BASE_URL, {
-      method: 'POST', signal: ctrl.signal,
-      headers: { Authorization: `Bearer ${secrets.NVIDIA_API_KEY}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ model: secrets.NVIDIA_MODEL, messages: mensagens, temperature: 0.2, top_p: 0.9, max_tokens: 1200, stream: false })
-    });
-  } catch (e) {
-    if (e && e.name === 'AbortError') throw new ErroIA('A IA demorou demais. Tente de novo.', 504);
-    throw new ErroIA('Não consegui falar com a IA agora.', 502);
-  } finally { clearTimeout(timer); }
-  if (r.status === 401 || r.status === 403) throw new ErroIA('A IA recusou a chave (NVIDIA_API_KEY). Confira o .env.', 502);
-  if (r.status === 429) throw new ErroIA('A IA está ocupada. Tente em instantes.', 503);
-  if (!r.ok) throw new ErroIA('A IA falhou ao responder.', 502);
-  const corpo = await r.json().catch(() => null);
-  return corpo && corpo.choices && corpo.choices[0] && corpo.choices[0].message && corpo.choices[0].message.content;
-}
-
-router.get('/status', (req, res) => res.json({ ia: Boolean(secrets.NVIDIA_API_KEY), modelo: secrets.NVIDIA_MODEL, taco: taco.tamanho }));
+router.get('/status', (req, res) => res.json({ ia: Object.keys(secrets.PROVEDORES).length > 0 && (secrets.NUTRI_CHAIN_FOTO.concat(secrets.NUTRI_CHAIN_TEXTO)).some(e => secrets.PROVEDORES[e.provedor]), modelo: secrets.NVIDIA_MODEL, taco: taco.tamanho }));
 
 router.get('/buscar', (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 80) : '';
@@ -61,7 +44,6 @@ router.get('/buscar', (req, res) => {
 
 router.post('/analisar', limite, async (req, res) => {
   try {
-    if (!secrets.NVIDIA_API_KEY) return res.status(503).json({ error: 'A IA está desligada: falta NVIDIA_API_KEY no .env.' });
     const { imagem, texto, refeicao } = req.body || {};
     const temImagem = typeof imagem === 'string' && imagem.length > 0;
     const desc = typeof texto === 'string' ? texto.trim().slice(0, 600) : '';
@@ -76,18 +58,23 @@ router.post('/analisar', limite, async (req, res) => {
     const usuario = temImagem ? [{ type: 'text', text: msg }, { type: 'image_url', image_url: { url: imagem } }] : msg;
     const base = [{ role: 'system', content: N.SISTEMA }, { role: 'user', content: usuario }];
 
-    // uma tentativa extra se o JSON vier inválido
-    let parsed = null;
-    for (let i = 0; i < 2 && !parsed; i++) {
-      const msgs = i === 0 ? base : [...base, { role: 'user', content: 'Sua resposta não era JSON válido. Responda SOMENTE com o JSON no formato pedido.' }];
-      parsed = N.validarResposta(N.extrairJSON(await chamarModelo(msgs)));
-    }
-    if (!parsed) return res.status(502).json({ error: 'A IA respondeu fora do formato. Tente de novo ou descreva por texto.' });
-
-    const itens = N.resolverItens(parsed.itens, taco);
-    res.json({ itens, total: N.somar(itens), observacoes: parsed.observacoes, modelo: secrets.NVIDIA_MODEL });
+    // modelo -> JSON estrito -> tabela -> validador; qualquer falha tenta de novo e depois passa ao próximo modelo
+    const interpretar = texto => {
+      const obj = N.extrairJSON(texto);
+      if (!N.esquemaEstrito(obj)) return { erro: 'formato' };
+      const parsed = N.validarResposta(obj);
+      if (!parsed) return { erro: 'formato' };
+      const itens = N.resolverItens(parsed.itens, taco);
+      if (!N.validarSaida(itens).ok) return { erro: 'validacao' };
+      return { valor: { itens, observacoes: parsed.observacoes } };
+    };
+    const { valor, modelo } = await cadeia.executar({
+      cadeia: temImagem ? secrets.NUTRI_CHAIN_FOTO : secrets.NUTRI_CHAIN_TEXTO,
+      mensagens: base, interpretar, tipo: temImagem ? 'foto' : 'texto'
+    });
+    res.json({ itens: valor.itens, total: N.somar(valor.itens), observacoes: valor.observacoes, modelo });
   } catch (err) {
-    if (err instanceof ErroIA) return res.status(err.status).json({ error: err.message });
+    if (err instanceof ErroCadeia) return res.status(err.status).json({ error: err.message });
     console.error('nutricao error:', err && err.message);   // nunca registra foto, texto ou chave
     res.status(500).json({ error: 'Erro interno.' });
   }

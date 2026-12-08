@@ -70,3 +70,12 @@ passa a ser `Secure`. Atenção: os dados ficam no navegador de cada aparelho, n
 ## Aviso
 
 As metas são estimativas de uso geral e não substituem nutricionista nem médico.
+
+## Robustez da IA (Fase 3)
+
+- **Corrente de modelos** por env: `NUTRI_CHAIN_FOTO` e `NUTRI_CHAIN_TEXTO` (`provedor:modelo`, separados por vírgula). 25 s por chamada, 1 nova tentativa, depois o próximo; 3 falhas seguidas tiram o modelo por 30 min (em memória).
+- **Validador** por código antes de responder: esquema estrito, gramas plausíveis, teto de calorias por item/refeição, item da tabela ou "estimado".
+- **Fila offline** (IndexedDB): se a análise falhar, a foto redimensionada fica pendente neste aparelho e o app tenta de novo; o resultado só entra no diário depois de você confirmar.
+- **Meus alimentos**: todo item confirmado vira atalho; a busca local vem antes da IA.
+- **Log local** `backend/logs/nutri.jsonl` (modelo, latência, sucesso; sem foto). `npm run bench` compara modelos com as suas fotos (`bench/README.md`).
+- `backend/data/taco.json` não é versionado: importe a TACO localmente (`npm run importar-taco`). No Render, sem esse arquivo os itens aparecem como "estimado".

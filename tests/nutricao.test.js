@@ -91,6 +91,7 @@ test('rota /api/nutricao: validação, nova tentativa e erros amigáveis', async
 
   process.env.ATLAS_PASSWORD_HASH = bcrypt.hashSync('uma-senha-longa-123', 4);
   process.env.JWT_SECRET = 'k7Gh29xQpL0vRt5sWz8mYb3NcD6fJa1E';
+  process.env.NUTRI_LOG = 'off';
   process.env.NVIDIA_API_KEY = 'chave-falsa-de-teste';
   process.env.NVIDIA_BASE_URL = `http://127.0.0.1:${fake.address().port}/v1/chat/completions`;
   const app = require('../backend/server.js');
@@ -136,7 +137,7 @@ test('rota /api/nutricao: validação, nova tentativa e erros amigáveis', async
   modo = 'lixo'; chamadas = 0;
   const r3 = await post({ texto: 'ovo' });
   assert.equal(r3.status, 502); assert.equal(chamadas, 2);
-  assert.match((await r3.json()).error, /formato/);
+  assert.match((await r3.json()).error, /não bate/);
   // chave recusada: mensagem útil e sem vazar a chave
   modo = '401';
   const r4 = await post({ texto: 'ovo' });
