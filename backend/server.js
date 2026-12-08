@@ -24,8 +24,8 @@ app.use('/api/nutricao', require('./routes/nutricao'));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Não encontrado.' }));
 
 /* ---------- frontend: só a tela de login e seus arquivos são públicos ---------- */
-const PUBLIC = new Set(['/login.html', '/js/login.js']);
-const isPublic = p => PUBLIC.has(p) || p.startsWith('/css/');
+const PUBLIC = new Set(['/login.html', '/js/login.js', '/manifest.json']);   // o navegador busca o manifest sem cookie
+const isPublic = p => PUBLIC.has(p) || p.startsWith('/css/') || p.startsWith('/icons/');
 
 app.use((req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(405).end();

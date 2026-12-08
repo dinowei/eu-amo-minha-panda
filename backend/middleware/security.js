@@ -70,7 +70,7 @@ function createLoginGuard({ maxFailures = 10, lockMs = 15 * 60 * 1000, baseMs = 
 }
 
 /* ---------- CSP: a mesma política vale como <meta> no HTML e como cabeçalho ---------- */
-const APP_CSP = "default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; manifest-src 'none'; frame-ancestors 'none'";
+const APP_CSP = "default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'";
 
 /* ---------- cabeçalhos de segurança (sem helmet) ---------- */
 function securityHeaders(req, res, next) {
