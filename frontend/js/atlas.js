@@ -130,14 +130,14 @@ function streak(){
 /* ---------- gráficos ---------- */
 function spark(g){
   const vals=g.arr.map(e=>e.value), W=320,H=46,P=5;
-  if(vals.length===1) return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><line x1="${P}" x2="${W-P}" y1="${H/2}" y2="${H/2}" stroke="rgba(255,255,255,.14)" stroke-dasharray="3 5"/><circle cx="${W/2}" cy="${H/2}" r="4" fill="#2bd46a"/></svg>`;
+  if(vals.length===1) return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><line x1="${P}" x2="${W-P}" y1="${H/2}" y2="${H/2}" stroke="rgba(255,255,255,.14)" stroke-dasharray="3 5"/><circle cx="${W/2}" cy="${H/2}" r="4" fill="#b6f23a"/></svg>`;
   const t0=ts(g.first.date), span=(ts(g.last.date)-t0)||1;
   const min=Math.min(...vals), max=Math.max(...vals), r=(max-min)||1;
   const x=e=> g.arr.length>1 && span>1 ? P+(ts(e.date)-t0)/span*(W-2*P) : W/2;
   const y=v=> H-P-((v-min)/r)*(H-2*P);
   const pts=g.arr.map(e=>`${x(e).toFixed(1)},${y(e.value).toFixed(1)}`).join(' ');
   const lastPR = g.prIds.has(g.last.id);
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="#2bd46a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><circle cx="${x(g.last)}" cy="${y(g.last.value)}" r="4" fill="${lastPR?'#ffd166':'#2bd46a'}"/></svg>`;
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="#b6f23a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><circle cx="${x(g.last)}" cy="${y(g.last.value)}" r="4" fill="${lastPR?'#ffd166':'#b6f23a'}"/></svg>`;
 }
 function bigChart(g){
   const W=520,H=230,L=40,R=12,T=14,B=26, goal=g.meta.goal;
@@ -147,15 +147,15 @@ function bigChart(g){
   const t0=ts(g.first.date), span=(ts(g.last.date)-t0);
   const x=e=> span>0 ? L+(ts(e.date)-t0)/span*(W-L-R) : (L+W-R)/2;
   const y=v=> T+(1-(v-min)/(max-min))*(H-T-B);
-  let s=`<svg class="big" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de ${esc(g.name)}"><defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2bd46a" stop-opacity=".28"/><stop offset="1" stop-color="#2bd46a" stop-opacity="0"/></linearGradient></defs>`;
+  let s=`<svg class="big" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de ${esc(g.name)}"><defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b6f23a" stop-opacity=".28"/><stop offset="1" stop-color="#b6f23a" stop-opacity="0"/></linearGradient></defs>`;
   for(let i=0;i<=3;i++){ const v=min+(max-min)*i/3, yy=y(v); s+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="rgba(255,255,255,.07)"/><text x="${L-6}" y="${yy+3.5}" fill="#7c837d" font-size="10" text-anchor="end">${fmt(Math.round(v*10)/10)}</text>`; }
   if(goal!==null){ const gy=y(goal); s+=`<line x1="${L}" x2="${W-R}" y1="${gy}" y2="${gy}" stroke="#ffd166" stroke-dasharray="5 4" stroke-width="1.4"/><text x="${W-R}" y="${gy-5}" fill="#ffd166" font-size="10" text-anchor="end" font-weight="700">meta ${fmt(goal)}</text>`; }
   if(g.arr.length>1){
     const pts=g.arr.map(e=>`${x(e).toFixed(1)},${y(e.value).toFixed(1)}`);
     s+=`<polygon points="${x(g.first)},${H-B} ${pts.join(' ')} ${x(g.last)},${H-B}" fill="url(#ga)"/>`;
-    s+=`<polyline points="${pts.join(' ')}" fill="none" stroke="#2bd46a" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
+    s+=`<polyline points="${pts.join(' ')}" fill="none" stroke="#b6f23a" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
   }
-  g.arr.forEach(e=>{ const pr=g.prIds.has(e.id); s+=`<circle cx="${x(e)}" cy="${y(e.value)}" r="${pr?4.5:3.2}" fill="${pr?'#ffd166':'#0d0f0d'}" stroke="${pr?'#ffd166':'#2bd46a'}" stroke-width="2"><title>${fmtDate(e.date)}: ${fmt(e.value)} ${esc(e.unit)}</title></circle>`; });
+  g.arr.forEach(e=>{ const pr=g.prIds.has(e.id); s+=`<circle cx="${x(e)}" cy="${y(e.value)}" r="${pr?4.5:3.2}" fill="${pr?'#ffd166':'#0d0f0d'}" stroke="${pr?'#ffd166':'#b6f23a'}" stroke-width="2"><title>${fmtDate(e.date)}: ${fmt(e.value)} ${esc(e.unit)}</title></circle>`; });
   s+=`<text x="${L}" y="${H-8}" fill="#7c837d" font-size="10">${fmtShort(g.first.date)}</text>`;
   if(g.arr.length>1) s+=`<text x="${W-R}" y="${H-8}" fill="#7c837d" font-size="10" text-anchor="end">${fmtShort(g.last.date)}</text>`;
   return s+'</svg>';

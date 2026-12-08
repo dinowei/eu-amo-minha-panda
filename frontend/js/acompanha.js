@@ -33,8 +33,8 @@
       s += `<line x1="${L}" x2="${W - R}" y1="${gy.toFixed(1)}" y2="${gy.toFixed(1)}" stroke="#ffd166" stroke-dasharray="5 4" stroke-width="1.4"/><text x="${W - R}" y="${(gy - 5).toFixed(1)}" fill="#ffd166" font-size="10" text-anchor="end">alvo ${fmt(alvo)} kg</text>`;
     }
     const pts = lista.map(p => `${x(p).toFixed(1)},${y(p.valor).toFixed(1)}`).join(' ');
-    s += `<polyline points="${pts}" fill="none" stroke="#2bd46a" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
-    lista.forEach(p => { s += `<circle cx="${x(p).toFixed(1)}" cy="${y(p.valor).toFixed(1)}" r="3.2" fill="#0d0f0d" stroke="#2bd46a" stroke-width="2"><title>${fmtShort(p.date)} · ${fmt(p.valor)} kg</title></circle>`; });
+    s += `<polyline points="${pts}" fill="none" stroke="#b6f23a" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
+    lista.forEach(p => { s += `<circle cx="${x(p).toFixed(1)}" cy="${y(p.valor).toFixed(1)}" r="3.2" fill="#0d0f0d" stroke="#b6f23a" stroke-width="2"><title>${fmtShort(p.date)} · ${fmt(p.valor)} kg</title></circle>`; });
     s += `<text x="${L}" y="${H - 8}" fill="#7c837d" font-size="10">${fmtShort(lista[0].date)}</text><text x="${W - R}" y="${H - 8}" fill="#7c837d" font-size="10" text-anchor="end">${fmtShort(lista.at(-1).date)}</text></svg>`;
     return s;
   }
@@ -80,7 +80,7 @@
     dias.forEach((d, i) => {
       if (d.kcal <= 0) return;
       const st = meta ? A.aderenciaDia(d.kcal, meta) : 'dentro';
-      const cor = st === 'dentro' ? '#2bd46a' : st === 'acima' ? '#ffd166' : '#7c837d';
+      const cor = st === 'dentro' ? '#b6f23a' : st === 'acima' ? '#ffd166' : '#7c837d';
       const x = L + i * bw + bw * 0.18, h = (H - B) - y(d.kcal);
       s += `<rect x="${x.toFixed(1)}" y="${y(d.kcal).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${cor}"><title>${fmtShort(d.date)} · ${fmt(d.kcal)} kcal</title></rect>`;
     });
