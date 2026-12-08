@@ -668,3 +668,19 @@ body.busy .btn{opacity:.6;pointer-events:none}
 .chk.on{background:var(--green);border-color:transparent;color:#04130a}
 .wk-act{display:flex;gap:8px;margin-top:4px}
 #resumoOv .dialog{max-height:88vh;overflow:auto}
+
+/* =========================================================
+   ACOMPANHAMENTO (Painel)
+   ========================================================= */
+.ac-panel{margin-bottom:18px}
+.ac-grid{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:8px}
+@media(max-width:900px){.ac-grid{grid-template-columns:1fr}}
+.ac-col{min-width:0}
+.ac-reg{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end;margin-bottom:12px}
+.ac-h{margin:0 0 8px;font-size:.9rem;font-weight:600;color:var(--text-2)}
+.ac-proj{margin:10px 0 0;font-size:.9rem;color:var(--text-2);line-height:1.5}
+.ac-proj b{color:var(--text)}
+.ac-stats{margin-top:12px}
+.ac-stats .stat{background:rgba(255,255,255,.045);border-color:var(--line)}
+.ac-stats .stat .k,.ac-stats .stat .d{color:var(--muted)}
+.ac-stats .stat .v{color:var(--text)}

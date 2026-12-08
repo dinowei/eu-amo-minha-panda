@@ -213,6 +213,27 @@
 
   <!-- ================= PAINEL ================= -->
   <section class="view" id="v-painel">
+    <section class="panel ac-panel" id="acPanel">
+      <div class="panel-head">
+        <div><div class="eyebrow">Acompanhamento</div><h2 class="stage-title">Peso, dieta e meta</h2></div>
+      </div>
+      <div class="ac-grid">
+        <div class="ac-col">
+          <div class="ac-reg">
+            <div class="field"><label for="acPesoIn">Peso de hoje (kg) · último: <span id="acPesoAtual">sem registro</span></label>
+              <input id="acPesoIn" type="number" inputmode="decimal" min="30" max="300" step="0.1" placeholder="Ex.: 78,4" /></div>
+            <button class="btn" id="acPesoBtn" type="button">Registrar peso</button>
+          </div>
+          <div id="acPeso" class="chart-box"></div>
+          <div id="acProj"></div>
+        </div>
+        <div class="ac-col">
+          <h3 class="ac-h">Calorias por dia (14 dias)</h3>
+          <div id="acKcal" class="chart-box"></div>
+          <div id="acAder"></div>
+        </div>
+      </div>
+    </section>
     <section class="stage">
       <div class="stage-head">
         <div>
@@ -682,9 +703,11 @@
 
 <script src="js/security.js"></script>
 <script src="shared/metas.js"></script>
+<script src="shared/acompanhamento.js"></script>
 <script src="js/perfil.js"></script>
 <script src="js/diario.js"></script>
 <script src="js/treino.js"></script>
+<script src="js/acompanha.js"></script>
 <script src="js/atlas.js"></script>
 </body>
 </html>
