@@ -159,14 +159,11 @@
     const s = getState();
     s.perfil = perfil;
     // o peso informado vira (ou atualiza) a medição de hoje em "Peso corporal"
-    const w = ultimoPeso();
-    if (!w || w.value !== perfil.peso_kg) {
-      ctx.addEntry({ name: 'Peso corporal', category: 'Corpo', unit: 'kg', value: perfil.peso_kg, date: todayISO(), notes: 'Do perfil' });
-    }
+    const pesoAviso = ctx.registrarPeso(perfil.peso_kg, todayISO(), 'Do perfil');
     const base = ov || { calorias: r.calorias, proteina_g: r.proteina_g, carbo_g: r.carbo_g, gordura_g: r.gordura_g };
     s.metasHist = O.registrarMeta(s.metasHist, { ...base, objetivo: perfil.objetivo, origem: ov ? 'manual' : 'auto', peso_kg: perfil.peso_kg }, todayISO());
     save();
-    toast('Perfil salvo. A nova meta vale a partir de hoje.');
+    toast('Perfil salvo. A nova meta vale a partir de hoje.' + (pesoAviso.acao === 'substituir' ? ' ' + pesoAviso.mensagem : ''));
   }
 
   $('perfilForm').addEventListener('submit', salvar);

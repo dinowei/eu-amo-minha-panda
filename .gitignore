@@ -10,3 +10,6 @@ backend/logs/
 bench/fotos/
 bench/rotulos/
 bench/resultados/
+
+# Config local do Claude Code
+.claude/

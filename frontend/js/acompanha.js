@@ -123,12 +123,9 @@
   }
 
   $('acPesoBtn').addEventListener('click', () => {
-    const v = Number($('acPesoIn').value);
-    if (!Number.isFinite(v) || v < 30 || v > 300) { toast('Digite um peso entre 30 e 300 kg.'); return; }
-    const hoje = todayISO(), s = getState();
-    const ja = s.entries.find(x => ehPeso(x) && x.date === hoje);
-    if (ja) { ja.value = v; ja.updatedAt = Date.now(); } else addEntry({ name: 'Peso corporal', category: 'Corpo', unit: 'kg', value: v, date: hoje });
-    $('acPesoIn').value = ''; save(); toast('Peso registrado.');
+    const pl = ctx.registrarPeso($('acPesoIn').value, todayISO());
+    if (pl.acao === 'invalido') { toast(pl.mensagem); return; }
+    $('acPesoIn').value = ''; save(); toast(pl.mensagem);
   });
   $('acPesoIn').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); $('acPesoBtn').click(); } });
 

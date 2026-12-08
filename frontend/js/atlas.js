@@ -550,9 +550,16 @@ function atlasSessoes(){
 /* ---------- módulos (cada tela nova é um arquivo em js/) ---------- */
 const mods = {};
 function addEntry(o){ const e = sanitizeEntry({...o, id:uid(), createdAt:Date.now(), updatedAt:Date.now()}); if(e) state.entries.push(e); return e; }
+/* peso: no máximo uma medição por dia; repetir no mesmo dia substitui e avisa (lógica em shared/peso.js) */
+function registrarPeso(valor, data, notes){
+  const pl = AtlasPeso.planejar(state.entries, valor, data);
+  if(pl.acao==='criar') addEntry({ name:'Peso corporal', category:'Corpo', unit:'kg', value:pl.valor, date:data, ...(notes?{notes}:{}) });
+  else if(pl.acao==='substituir'){ pl.alvo.value = pl.valor; pl.alvo.updatedAt = Date.now(); }
+  return pl;
+}
 function initModules(){
   const ctx = { $, esc, fmt, fmtDate, fmtShort, todayISO, ts, addDays, daysAgo, ico, SEC, uid, toast, ask, go, showOv,
-    getState:()=>state, save:()=>commit(), saveQuiet:()=>saveLocal(), addEntry, atlasSessoes, mods };
+    getState:()=>state, save:()=>commit(), saveQuiet:()=>saveLocal(), addEntry, registrarPeso, atlasSessoes, mods };
   (window.AtlasModules||[]).forEach(f=>{ try{ const m=f(ctx); if(m) mods[f.name]=m; }catch(err){ console.error('módulo falhou:', f.name, err); } });
 }
 function renderModules(){ Object.values(mods).forEach(m=>{ try{ m.render && m.render(); }catch(err){ console.error(err); } }); }

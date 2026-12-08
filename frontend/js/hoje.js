@@ -38,11 +38,9 @@
   $('hjIrTreino').addEventListener('click', () => { go('treino'); if (getState().ativo) $('trContinuar').click(); });
   document.querySelectorAll('[data-agua]').forEach(b => b.addEventListener('click', () => { diario().somarAgua(Number(b.dataset.agua)); toast('Água registrada.'); }));
   $('hjPesoBtn').addEventListener('click', () => {
-    const v = Number($('hjPesoIn').value);
-    if (!Number.isFinite(v) || v < 30 || v > 300) { toast('Digite um peso entre 30 e 300 kg.'); return; }
-    const hoje = todayISO(), s = getState(), ja = s.entries.find(x => ehPeso(x) && x.date === hoje);
-    if (ja) { ja.value = v; ja.updatedAt = Date.now(); } else addEntry({ name: 'Peso corporal', category: 'Corpo', unit: 'kg', value: v, date: hoje });
-    $('hjPesoIn').value = ''; save(); toast('Peso registrado.');
+    const pl = ctx.registrarPeso($('hjPesoIn').value, todayISO());
+    if (pl.acao === 'invalido') { toast(pl.mensagem); return; }
+    $('hjPesoIn').value = ''; save(); toast(pl.mensagem);
   });
   $('hjPesoIn').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); $('hjPesoBtn').click(); } });
   /* ---------- Pergunte ao ATLAS ---------- */
